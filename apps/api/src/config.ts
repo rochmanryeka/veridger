@@ -20,7 +20,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   const isProdRuntime =
     env.NODE_ENV === 'production' ||
     env.CONTEXT === 'production' ||
-    Boolean(env.AWS_LAMBDA_FUNCTION_NAME);
+    env.NETLIFY === 'true' ||
+    Boolean(env.AWS_LAMBDA_FUNCTION_NAME) ||
+    Boolean(env.URL?.startsWith('https://'));
   const nodeEnv = env.NODE_ENV ?? (isProdRuntime ? 'production' : 'development');
   const defaultOrigins = [
     'http://localhost:5173',
