@@ -14,7 +14,7 @@
 | **GitHub Repo** | `https://github.com/rochmanryeka/veridger` (`main`) |
 | **Production URL** | `https://veridger.ryeka.my.id` |
 | **Health Endpoint** | `https://veridger.ryeka.my.id/api/v1/health` |
-| **Hosting** | Netlify (`veridger-ryeka`, Site ID `abfe8e31-da7d-43d2-b2ca-8cc1d2b0b29e`, Free plan) |
+| **Hosting** | Netlify (Free plan, site configured via Netlify dashboard) |
 | **DNS** | Cloudflare CNAME `veridger.ryeka.my.id` -> `veridger-ryeka.netlify.app` |
 | **Cloud Storage** | **Netlify Blobs** (`veridger-sync-prod`, `consistency: 'strong'`), with automatic PostgreSQL upgrade path if `DATABASE_URL` / `NETLIFY_DB_URL` is set |
 | **Voice AI Model** | Google Gemini Free Tier (`gemini-3.5-flash-lite`) via `@google/genai` Interactions API + offline Indonesian fallback |
@@ -119,7 +119,7 @@ Configured in Netlify (`veridger-ryeka`):
 - `JWT_SECRET` — Signing secret for Veridger access tokens
 - `ENABLE_DEV_AUTH` — `false` in production
 - `REQUIRE_AUTH_FOR_AI` — `true` in production
-- `GEMINI_API_KEY` — Free-tier Gemini API key (`gen-lang-client-0349460375`)
+- `GEMINI_API_KEY` — Free-tier Gemini API key from Google AI Studio
 - `GEMINI_MODEL` — `gemini-3.5-flash-lite`
 - `NODE_VERSION` — `22`
 - *(Optional)* `DATABASE_URL` or `NETLIFY_DB_URL` — Enables `PostgresApiStore` automatically when provided (run `apps/api/src/db/migrations/0001_initial.sql`).

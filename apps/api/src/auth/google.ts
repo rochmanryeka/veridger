@@ -22,8 +22,8 @@ export async function verifyGoogleIdToken(
     audience: config.googleClientId,
   });
   const payload = ticket.getPayload();
-  if (!payload?.sub || !payload.email) {
-    throw new Error('Token Google tidak valid atau email tidak ditemukan.');
+  if (!payload?.sub || !payload.email || payload.email_verified !== true) {
+    throw new Error('Token Google tidak valid atau email belum terverifikasi.');
   }
 
   return {

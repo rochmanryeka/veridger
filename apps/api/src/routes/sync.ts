@@ -14,6 +14,12 @@ export function createSyncRoutes(store: ApiStore, config: ApiConfig) {
     }
     try {
       const verified = await verifyAccessToken(authHeader.slice(7), config.jwtSecret);
+      if (
+        config.allowedEmails.length > 0 &&
+        !config.allowedEmails.includes(verified.email.trim().toLowerCase())
+      ) {
+        return c.json({ error: 'Akun ini tidak memiliki izin akses sinkronisasi.' }, 403);
+      }
       c.set('userId', verified.userId);
       await next();
     } catch {

@@ -453,4 +453,14 @@ describe('@veridger/api HTTP integration', () => {
     expect(aiJson.items[0].amount).toBe(1000000);
     expect(aiJson.items[0].walletId).toBe('wallet-bank-jago');
   });
+
+  it('rejects missing or default JWT_SECRET in production runtime', () => {
+    expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/JWT_SECRET/);
+    expect(() =>
+      loadConfig({
+        NODE_ENV: 'production',
+        JWT_SECRET: 'veridger-dev-jwt-secret-please-override-in-production-32chars',
+      }),
+    ).toThrow(/JWT_SECRET/);
+  });
 });

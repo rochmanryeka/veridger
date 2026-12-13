@@ -37,11 +37,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
+  const DEV_JWT_FALLBACK = 'veridger-dev-jwt-secret-please-override-in-production-32chars';
+  const jwtSecret = env.JWT_SECRET?.trim() || (isProdRuntime ? '' : DEV_JWT_FALLBACK);
+  if (isProdRuntime && (jwtSecret.length < 32 || jwtSecret === DEV_JWT_FALLBACK)) {
+    throw new Error(
+      'JWT_SECRET must be configured with a strong random secret (at least 32 characters) in production.',
+    );
+  }
   return {
     port: Number.parseInt(env.PORT ?? '8787', 10),
     nodeEnv,
     databaseUrl: env.DATABASE_URL || env.NETLIFY_DB_URL || '',
-    jwtSecret: env.JWT_SECRET ?? 'veridger-dev-jwt-secret-please-override-in-production-32chars',
+    jwtSecret,
     corsOrigins: corsRaw
       .split(',')
       .map((s) => s.trim())

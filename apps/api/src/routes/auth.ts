@@ -172,6 +172,9 @@ export function createAuthRoutes(store: ApiStore, config: ApiConfig) {
       const verified = await verifyAccessToken(authHeader.slice(7), config.jwtSecret);
       const user = await store.getUserById(verified.userId);
       if (!user) return c.json({ error: 'Pengguna tidak ditemukan' }, 401);
+      if (!isEmailAllowed(user.email, config)) {
+        return c.json({ error: FORBIDDEN_ACCOUNT_MSG }, 403);
+      }
       return c.json({ user });
     } catch {
       return c.json({ error: 'Token tidak valid atau kedaluwarsa' }, 401);

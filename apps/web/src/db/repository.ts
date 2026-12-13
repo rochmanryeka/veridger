@@ -842,7 +842,10 @@ export async function exportTransactionsCsv(database: VeridgerDatabase = db): Pr
   const walletMap = new Map(wallets.map((w) => [w.id, w.name]));
   const catMap = new Map(categories.map((c) => [c.id, c.name]));
 
-  const escapeCsv = (val: string) => `"${val.replace(/"/g, '""')}"`;
+  const escapeCsv = (val: string) => {
+    const safe = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const header = ['Tanggal', 'Tipe', 'Nominal (IDR)', 'Kategori', 'Dompet', 'Dompet Tujuan', 'Biaya Admin', 'Catatan', 'Sumber'];
   const rows = txs.map((t) =>
     [

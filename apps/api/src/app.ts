@@ -22,15 +22,15 @@ export function createApp({ store, config, geminiRunner }: CreateAppOptions) {
     '*',
     cors({
       origin: (origin) => {
-        if (!origin) return '*';
-        if (config.corsOrigins.includes('*') || config.corsOrigins.includes(origin)) {
+        if (!origin) return '';
+        if (config.corsOrigins.includes(origin)) {
           return origin;
         }
         // Allow Tauri 2.0 WebView origins seamlessly
         if (origin === 'tauri://localhost' || origin === 'http://tauri.localhost' || origin === 'https://tauri.localhost') {
           return origin;
         }
-        return config.corsOrigins[0] ?? '*';
+        return null;
       },
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowHeaders: ['Content-Type', 'Authorization'],
@@ -49,7 +49,11 @@ export function createApp({ store, config, geminiRunner }: CreateAppOptions) {
       );
     }
     console.error('[veridger-api] Unhandled error:', err);
-    return c.json({ error: err.message || 'Terjadi kesalahan pada server.' }, 500);
+    const message =
+      config.nodeEnv === 'production'
+        ? 'Terjadi kesalahan pada server.'
+        : err.message || 'Terjadi kesalahan pada server.';
+    return c.json({ error: message }, 500);
   });
 
   const healthHandler = (c: { json: (data: unknown) => Response }) =>
