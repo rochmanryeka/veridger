@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertCircle, CheckCircle2, Cloud, RefreshCw, RotateCcw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Cloud, CloudDownload, RefreshCw, RotateCcw } from 'lucide-react';
 import { formatTimeId } from '@veridger/shared';
 import { db } from '../../db/database';
 import { syncEngine } from '../../sync/syncEngine';
@@ -7,7 +7,7 @@ import { useApp } from '../../store/AppContext';
 import { BottomSheet } from '../../components/BottomSheet';
 
 export function SyncQueueSheet() {
-  const { syncSheetOpen, closeSyncSheet, syncSnapshot, openSettingsSheet, showToast } = useApp();
+  const { syncSheetOpen, closeSyncSheet, syncSnapshot, capabilities, openSettingsSheet, showToast } = useApp();
 
   const queueItems = useLiveQuery(() => db.syncQueue.orderBy('queueId').toArray(), []) ?? [];
   const logs = useLiveQuery(() => db.syncLog.orderBy('logId').reverse().limit(15).toArray(), []) ?? [];
@@ -24,6 +24,32 @@ export function SyncQueueSheet() {
       tone: ok ? 'success' : 'error',
     });
   };
+
+  const handleForcePull = async () => {
+    if (!syncSnapshot.isAuthenticated) {
+      closeSyncSheet();
+      openSettingsSheet();
+      return;
+    }
+    const res = await syncEngine.forceFullPull();
+    showToast({
+      message: res.ok
+        ? res.pulledCount > 0
+          ? `${res.pulledCount} data berhasil ditarik dari akun Google.`
+          : 'Data lokal sudah paling baru sesuai cloud.'
+        : 'Gagal menarik data dari cloud. Coba lagi saat online.',
+      tone: res.ok ? 'success' : 'error',
+    });
+  };
+
+  const storageLabel =
+    capabilities.storage === 'postgres'
+      ? 'Cloud Permanen (PostgreSQL)'
+      : capabilities.storage === 'netlify-blobs'
+        ? 'Cloud Permanen (Netlify Blobs)'
+        : capabilities.storage === 'memory'
+          ? 'Memori Sementara (Dev)'
+          : 'Memeriksa server...';
 
   return (
     <BottomSheet
@@ -79,7 +105,7 @@ export function SyncQueueSheet() {
             {syncSnapshot.isAuthenticated ? (
               <>
                 <RefreshCw size={14} className={syncSnapshot.state === 'syncing' ? 'animate-spin' : ''} />
-                <span>Sinkronkan Sekarang</span>
+                <span>Sinkronkan</span>
               </>
             ) : (
               <>
@@ -88,6 +114,23 @@ export function SyncQueueSheet() {
               </>
             )}
           </button>
+
+          {syncSnapshot.isAuthenticated && (
+            <button
+              type="button"
+              onClick={() => void handleForcePull()}
+              disabled={syncSnapshot.state === 'syncing'}
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl border px-3 text-[12px] font-semibold disabled:opacity-60"
+              style={{
+                backgroundColor: 'var(--v-surface-1)',
+                borderColor: 'var(--v-hairline-strong)',
+                color: 'var(--v-ink-primary)',
+              }}
+            >
+              <CloudDownload size={14} style={{ color: 'var(--v-accent)' }} />
+              <span>Tarik Cloud</span>
+            </button>
+          )}
 
           {syncSnapshot.failedCount > 0 && (
             <button
@@ -104,6 +147,24 @@ export function SyncQueueSheet() {
               <span>Ulangi</span>
             </button>
           )}
+        </div>
+
+        <div
+          className="flex items-center justify-between rounded-xl border px-3 py-2 text-[11.5px]"
+          style={{ backgroundColor: 'var(--v-surface-2)', borderColor: 'var(--v-hairline)' }}
+        >
+          <span style={{ color: 'var(--v-ink-secondary)' }}>Penyimpanan Cloud</span>
+          <span
+            className="font-semibold"
+            style={{
+              color:
+                capabilities.storage === 'postgres' || capabilities.storage === 'netlify-blobs'
+                  ? 'var(--v-income)'
+                  : 'var(--v-warning)',
+            }}
+          >
+            {storageLabel}
+          </span>
         </div>
 
         {syncSnapshot.lastError && (

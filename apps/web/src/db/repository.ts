@@ -72,32 +72,35 @@ async function enqueueInTx(
   }
 }
 
+export const SEED_EPOCH_ISO = '1970-01-01T00:00:00.000Z';
+
 export async function ensureSeeded(database: VeridgerDatabase = db): Promise<void> {
+  const [catCount, walletCount] = await Promise.all([database.categories.count(), database.wallets.count()]);
   const existingSeedFlag = await database.syncMeta.get('seeded_v1');
-  if (existingSeedFlag) return;
+  if (existingSeedFlag && catCount > 0 && walletCount > 0) return;
 
   const now = new Date().toISOString();
   await database.transaction(
     'rw',
     [database.wallets, database.categories, database.syncMeta],
     async () => {
-      const catCount = await database.categories.count();
-      if (catCount === 0) {
+      const currentCatCount = await database.categories.count();
+      if (currentCatCount === 0) {
         const categories: Category[] = DEFAULT_CATEGORIES.map((c) => ({
           id: c.id,
           name: c.name,
           type: c.type,
           icon: c.icon,
           isDefault: true,
-          createdAt: now,
-          updatedAt: now,
+          createdAt: SEED_EPOCH_ISO,
+          updatedAt: SEED_EPOCH_ISO,
           deletedAt: null,
         }));
         await database.categories.bulkPut(categories);
       }
 
-      const walletCount = await database.wallets.count();
-      if (walletCount === 0) {
+      const currentWalletCount = await database.wallets.count();
+      if (currentWalletCount === 0) {
         const defaultWallets: Wallet[] = [
           {
             id: 'wallet-cash-default',
@@ -109,8 +112,8 @@ export async function ensureSeeded(database: VeridgerDatabase = db): Promise<voi
             isArchived: false,
             icon: 'banknote',
             sortOrder: 0,
-            createdAt: now,
-            updatedAt: now,
+            createdAt: SEED_EPOCH_ISO,
+            updatedAt: SEED_EPOCH_ISO,
             deletedAt: null,
           },
           {
@@ -123,8 +126,8 @@ export async function ensureSeeded(database: VeridgerDatabase = db): Promise<voi
             isArchived: false,
             icon: 'landmark',
             sortOrder: 1,
-            createdAt: now,
-            updatedAt: now,
+            createdAt: SEED_EPOCH_ISO,
+            updatedAt: SEED_EPOCH_ISO,
             deletedAt: null,
           },
         ];
@@ -134,6 +137,32 @@ export async function ensureSeeded(database: VeridgerDatabase = db): Promise<voi
       await database.syncMeta.put({ key: 'seeded_v1', value: now });
     },
   );
+}
+
+const DEFAULT_WALLET_IDS = new Set(['wallet-cash-default', 'wallet-bank-default']);
+
+export async function hasLocalUserData(database: VeridgerDatabase = db): Promise<boolean> {
+  const [txCount, budgetCount, goalCount, debtCount, paymentCount, wallets, categories] = await Promise.all([
+    database.transactions.count(),
+    database.budgets.count(),
+    database.savingsGoals.count(),
+    database.debts.count(),
+    database.debtPayments.count(),
+    database.wallets.toArray(),
+    database.categories.toArray(),
+  ]);
+
+  if (txCount > 0 || budgetCount > 0 || goalCount > 0 || debtCount > 0 || paymentCount > 0) {
+    return true;
+  }
+
+  const hasCustomWallet = wallets.some(
+    (w) => !DEFAULT_WALLET_IDS.has(w.id) || w.initialBalance !== 0 || w.updatedAt !== SEED_EPOCH_ISO,
+  );
+  if (hasCustomWallet) return true;
+
+  const hasCustomCategory = categories.some((c) => !c.isDefault || c.updatedAt !== SEED_EPOCH_ISO);
+  return hasCustomCategory;
 }
 
 export function computeWalletBalances(wallets: Wallet[], transactions: Transaction[]): Map<string, number> {
@@ -656,7 +685,11 @@ export async function deleteDebt(id: string, database: VeridgerDatabase = db): P
 
 // === INITIAL CLOUD SYNC ENQUEUE ===
 
-export async function enqueueAllLocalForCloudMerge(database: VeridgerDatabase = db): Promise<number> {
+export async function enqueueAllLocalForCloudMerge(
+  database: VeridgerDatabase = db,
+  opts?: { skipUntouchedSeeds?: boolean },
+): Promise<number> {
+  const skipUntouchedSeeds = opts?.skipUntouchedSeeds ?? true;
   const now = new Date().toISOString();
   let queued = 0;
 
@@ -673,12 +706,15 @@ export async function enqueueAllLocalForCloudMerge(database: VeridgerDatabase = 
       database.syncQueue,
     ],
     async () => {
-      const enqueueTable = async <T extends { id: string; deletedAt: string | null }>(
+      const enqueueTable = async <T extends { id: string; updatedAt: string; deletedAt: string | null }>(
         entityType: SyncEntityType,
         rows: T[],
         labelFn: (row: T) => string,
       ) => {
         for (const row of rows) {
+          if (skipUntouchedSeeds && row.updatedAt === SEED_EPOCH_ISO) {
+            continue;
+          }
           await enqueueInTx(
             database,
             entityType,
@@ -702,7 +738,9 @@ export async function enqueueAllLocalForCloudMerge(database: VeridgerDatabase = 
     },
   );
 
-  emitMutation();
+  if (queued > 0) {
+    emitMutation();
+  }
   return queued;
 }
 

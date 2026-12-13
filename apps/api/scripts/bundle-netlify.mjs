@@ -15,6 +15,7 @@ await esbuild.build({
   // Inline @veridger/shared (workspace symlink) while keeping real npm packages external
   external: [
     '@google/genai',
+    '@netlify/blobs',
     'dotenv',
     'dotenv/*',
     'google-auth-library',

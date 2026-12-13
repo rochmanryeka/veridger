@@ -23,8 +23,11 @@ export interface SyncTransport {
   isAuthenticated(): boolean;
 }
 
+export type ServerStorageKind = 'postgres' | 'netlify-blobs' | 'memory' | 'unknown';
+
 export interface ServerCapabilities {
   reachable: boolean;
+  storage: ServerStorageKind;
   googleOAuthConfigured: boolean;
   googleClientId: string | null;
   devAuthEnabled: boolean;
@@ -43,7 +46,10 @@ export async function fetchServerCapabilities(): Promise<ServerCapabilities> {
     if (!healthRes.ok || !authRes.ok) {
       throw new Error('Server health check failed');
     }
-    const health = (await healthRes.json()) as { ai?: { geminiConfigured?: boolean; model?: string } };
+    const health = (await healthRes.json()) as {
+      storage?: ServerStorageKind;
+      ai?: { geminiConfigured?: boolean; model?: string };
+    };
     const auth = (await authRes.json()) as {
       googleOAuthConfigured?: boolean;
       googleClientId?: string | null;
@@ -52,6 +58,7 @@ export async function fetchServerCapabilities(): Promise<ServerCapabilities> {
     };
     return {
       reachable: true,
+      storage: health.storage ?? 'unknown',
       googleOAuthConfigured: Boolean(auth.googleOAuthConfigured),
       googleClientId: auth.googleClientId ?? null,
       devAuthEnabled: Boolean(auth.devAuthEnabled),
@@ -62,6 +69,7 @@ export async function fetchServerCapabilities(): Promise<ServerCapabilities> {
   } catch {
     return {
       reachable: false,
+      storage: 'unknown',
       googleOAuthConfigured: false,
       googleClientId: import.meta.env.VITE_GOOGLE_CLIENT_ID || null,
       devAuthEnabled: import.meta.env.VITE_ENABLE_DEV_AUTH === 'true',

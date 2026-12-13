@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getMonthKey, type Transaction } from '@veridger/shared';
-import { clearAllLocalData, ensureSeeded, enqueueAllLocalForCloudMerge } from '../db/repository';
+import { clearAllLocalData, ensureSeeded, enqueueAllLocalForCloudMerge, hasLocalUserData } from '../db/repository';
 import {
   completeGoogleCallbackIfPresent,
   loadStoredSession,
@@ -88,6 +88,7 @@ const DEFAULT_SYNC_SNAPSHOT: SyncSnapshot = {
 
 const DEFAULT_CAPABILITIES: ServerCapabilities = {
   reachable: false,
+  storage: 'unknown',
   googleOAuthConfigured: false,
   googleClientId: import.meta.env.VITE_GOOGLE_CLIENT_ID || null,
   devAuthEnabled: import.meta.env.VITE_ENABLE_DEV_AUTH === 'true',
@@ -96,7 +97,7 @@ const DEFAULT_CAPABILITIES: ServerCapabilities = {
   geminiModel: 'veridger-local-id-v1',
 };
 
-const LAST_USER_STORAGE_KEY = 'veridger_last_user_id';
+const LAST_USER_EMAIL_KEY = 'veridger_last_user_email';
 
 function readPref<T>(key: string, fallback: T): T {
   try {
@@ -201,13 +202,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
-  const prepareLocalWorkspaceForUser = useCallback(async (userId: string) => {
+  const prepareLocalWorkspaceForUser = useCallback(async (userEmail: string) => {
+    const normalizedEmail = userEmail.trim().toLowerCase();
     try {
-      const previousUserId = localStorage.getItem(LAST_USER_STORAGE_KEY);
-      if (previousUserId && previousUserId !== userId) {
+      const previousEmail = localStorage.getItem(LAST_USER_EMAIL_KEY);
+      if (previousEmail && previousEmail !== normalizedEmail) {
         await clearAllLocalData();
       }
-      localStorage.setItem(LAST_USER_STORAGE_KEY, userId);
+      localStorage.setItem(LAST_USER_EMAIL_KEY, normalizedEmail);
     } catch {
       // Ignore storage restrictions
     }
@@ -218,6 +220,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (next: StoredAuthSession | null, opts?: { mergeLocal?: boolean }) => {
       if (!next) {
         const previous = loadStoredSession();
+        // Best-effort flush before signing out so unsynced changes reach cloud first
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          await syncEngine.flushNow({ ignoreBackoff: true }).catch(() => false);
+        }
         syncEngine.stop();
         saveStoredSession(null);
         setSessionState(null);
@@ -228,26 +234,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (previous?.refreshToken) {
           void revokeServerRefreshToken(previous.refreshToken);
         }
-        await clearAllLocalData();
-        try {
-          localStorage.removeItem(LAST_USER_STORAGE_KEY);
-        } catch {
-          // Ignore
-        }
+        // Keep local IndexedDB intact for the same account so re-login never loses data.
+        // Local data is only cleared when a DIFFERENT Google email signs in.
         await syncEngine.emitSnapshot();
         return;
       }
 
       setAuthError(null);
-      await prepareLocalWorkspaceForUser(next.user.id);
+      await prepareLocalWorkspaceForUser(next.user.email);
       saveStoredSession(next);
       setSessionState(next);
-      if (opts?.mergeLocal) {
-        await enqueueAllLocalForCloudMerge();
-      }
       syncEngine.start();
       await syncEngine.emitSnapshot();
-      void syncEngine.flushNow({ ignoreBackoff: true });
+
+      // Always pull from Google cloud first before pushing any local-only records
+      await syncEngine.flushNow({ ignoreBackoff: true, pullFirst: true, forceFullPull: true });
+      if (opts?.mergeLocal && (await hasLocalUserData())) {
+        const queued = await enqueueAllLocalForCloudMerge(undefined, { skipUntouchedSeeds: true });
+        if (queued > 0) {
+          await syncEngine.flushNow({ ignoreBackoff: true });
+        }
+      }
     },
     [prepareLocalWorkspaceForUser],
   );
@@ -261,15 +268,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     (async () => {
       let currentSession = loadStoredSession();
+      let isFreshGoogleLogin = false;
       try {
         const callbackSession = await completeGoogleCallbackIfPresent();
         if (callbackSession && active) {
+          isFreshGoogleLogin = true;
           currentSession = { ...callbackSession, obtainedAt: Date.now() };
-          await prepareLocalWorkspaceForUser(currentSession.user.id);
+          await prepareLocalWorkspaceForUser(currentSession.user.email);
           setSessionState(currentSession);
           setAuthError(null);
-          await enqueueAllLocalForCloudMerge();
-          showToast({ message: `Masuk sebagai ${callbackSession.user.name}`, tone: 'success' });
+          showToast({ message: `Masuk sebagai ${callbackSession.user.name} · Memulihkan data cloud...`, tone: 'success' });
         }
       } catch (err) {
         if (active) {
@@ -280,9 +288,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (currentSession) {
-        await prepareLocalWorkspaceForUser(currentSession.user.id);
+        await prepareLocalWorkspaceForUser(currentSession.user.email);
         syncEngine.start();
-        void syncEngine.flushNow({ ignoreBackoff: true });
+        const hadLocalBeforePull = await hasLocalUserData();
+        const pullRes = isFreshGoogleLogin || !hadLocalBeforePull
+          ? await syncEngine.forceFullPull()
+          : { ok: await syncEngine.flushNow({ ignoreBackoff: true }), pulledCount: 0 };
+
+        if (isFreshGoogleLogin && hadLocalBeforePull) {
+          const queued = await enqueueAllLocalForCloudMerge(undefined, { skipUntouchedSeeds: true });
+          if (queued > 0) {
+            await syncEngine.flushNow({ ignoreBackoff: true });
+          }
+        }
+
+        if (active && pullRes.ok && pullRes.pulledCount > 0 && (isFreshGoogleLogin || !hadLocalBeforePull)) {
+          showToast({
+            message: `${pullRes.pulledCount} data berhasil dipulihkan dari akun Google.`,
+            tone: 'success',
+          });
+        }
       } else {
         syncEngine.stop();
       }

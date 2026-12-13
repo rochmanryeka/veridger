@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Cloud,
+  CloudDownload,
   Download,
   LogOut,
   Mic,
@@ -20,6 +21,7 @@ import {
 } from '../../db/repository';
 import { loginWithDevBridge, startGooglePkceLogin } from '../../platform/authBridge';
 import { downloadTextFile, getPlatformKind, isStandalonePwa } from '../../platform/runtime';
+import { syncEngine } from '../../sync/syncEngine';
 import { useApp, type ThemeMode } from '../../store/AppContext';
 import { BottomSheet } from '../../components/BottomSheet';
 
@@ -94,7 +96,19 @@ export function SettingsSheet() {
   const handleLogout = async () => {
     await setAuthSession(null);
     closeSettingsSheet();
-    showToast({ message: 'Berhasil keluar. Data lokal di perangkat ini telah dibersihkan.', tone: 'default' });
+    showToast({ message: 'Berhasil keluar. Data tersinkronisasi tetap aman di cloud dan perangkat ini.', tone: 'default' });
+  };
+
+  const handlePullFromCloud = async () => {
+    const res = await syncEngine.forceFullPull();
+    showToast({
+      message: res.ok
+        ? res.pulledCount > 0
+          ? `${res.pulledCount} data berhasil dipulihkan dari akun Google.`
+          : 'Data lokal sudah sinkron dengan akun Google.'
+        : 'Gagal menarik data dari cloud.',
+      tone: res.ok ? 'success' : 'error',
+    });
   };
 
   const handleExportCsv = async () => {
@@ -182,6 +196,34 @@ export function SettingsSheet() {
                 >
                   <LogOut size={13} />
                   <span>Keluar</span>
+                </button>
+              </div>
+              <div className="mt-2.5 flex items-center justify-between gap-2 border-t pt-2.5" style={{ borderColor: 'var(--v-hairline)' }}>
+                <span className="text-[11px]" style={{ color: 'var(--v-ink-muted)' }}>
+                  Cloud:{' '}
+                  <strong style={{ color: capabilities.storage === 'memory' ? 'var(--v-warning)' : 'var(--v-income)' }}>
+                    {capabilities.storage === 'postgres'
+                      ? 'PostgreSQL'
+                      : capabilities.storage === 'netlify-blobs'
+                        ? 'Permanen (Blobs)'
+                        : capabilities.storage === 'memory'
+                          ? 'Memori (Dev)'
+                          : 'Aktif'}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handlePullFromCloud()}
+                  disabled={syncSnapshot.state === 'syncing'}
+                  className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold disabled:opacity-60"
+                  style={{
+                    backgroundColor: 'var(--v-surface-1)',
+                    borderColor: 'var(--v-hairline-strong)',
+                    color: 'var(--v-accent)',
+                  }}
+                >
+                  <CloudDownload size={12} />
+                  <span>Tarik dari Cloud</span>
                 </button>
               </div>
               {syncSnapshot.pendingCount > 0 && (

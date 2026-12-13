@@ -40,7 +40,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   return {
     port: Number.parseInt(env.PORT ?? '8787', 10),
     nodeEnv,
-    databaseUrl: env.DATABASE_URL ?? '',
+    databaseUrl: env.DATABASE_URL || env.NETLIFY_DB_URL || '',
     jwtSecret: env.JWT_SECRET ?? 'veridger-dev-jwt-secret-please-override-in-production-32chars',
     corsOrigins: corsRaw
       .split(',')

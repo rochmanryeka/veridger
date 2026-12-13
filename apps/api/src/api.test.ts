@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { NetlifyBlobsApiStore, type BlobKvStore } from './db/blobsStore.js';
 import { MemoryApiStore } from './db/store.js';
 
 describe('@veridger/api HTTP integration', () => {
@@ -297,5 +298,116 @@ describe('@veridger/api HTTP integration', () => {
       }),
     });
     expect(authAiRes.status).toBe(200);
+  });
+
+  it('persists users, refresh tokens, and synced data across cold starts with NetlifyBlobsApiStore', async () => {
+    // Simulated durable Netlify Blobs backing store that survives function cold starts
+    const kv = new Map<string, { value: string; etag: string }>();
+    let etagCounter = 0;
+    const mockBlobs: BlobKvStore = {
+      async get(key, options) {
+        const entry = kv.get(key);
+        if (!entry) return null;
+        return options?.type === 'json' ? JSON.parse(entry.value) : entry.value;
+      },
+      async getWithMetadata(key, options) {
+        const entry = kv.get(key);
+        if (!entry) return null;
+        return {
+          data: options?.type === 'json' ? JSON.parse(entry.value) : entry.value,
+          etag: entry.etag,
+          metadata: {},
+        };
+      },
+      async setJSON(key, value, options) {
+        const existing = kv.get(key);
+        if (options?.onlyIfNew && existing) {
+          return { modified: false };
+        }
+        if (options?.onlyIfMatch && existing?.etag !== options.onlyIfMatch) {
+          return { modified: false };
+        }
+        const etag = `etag-${++etagCounter}`;
+        kv.set(key, { value: JSON.stringify(value), etag });
+        return { modified: true, etag };
+      },
+    };
+
+    // Instance 1: login and push transaction
+    const store1 = new NetlifyBlobsApiStore({ blobs: mockBlobs });
+    const app1 = createApp({ store: store1, config });
+
+    const health1 = await (await app1.request('/api/v1/health')).json();
+    expect(health1.storage).toBe('netlify-blobs');
+
+    const login1 = await (
+      await app1.request('/api/v1/auth/dev-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'rochman.ryeka@gmail.com', name: 'Rochman', deviceId: 'phone-1' }),
+      })
+    ).json();
+
+    const txId = crypto.randomUUID();
+    const now = '2026-12-13T11:00:00.000Z';
+    const pushRes = await app1.request('/api/v1/sync/push', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${login1.accessToken}`,
+      },
+      body: JSON.stringify({
+        deviceId: 'phone-1',
+        operations: [
+          {
+            operationId: crypto.randomUUID(),
+            entityType: 'transactions',
+            entityId: txId,
+            action: 'upsert',
+            clientTimestamp: now,
+            payload: {
+              id: txId,
+              type: 'expense',
+              amount: 15000,
+              walletId: 'wallet-cash-default',
+              toWalletId: null,
+              adminFee: 0,
+              categoryId: 'cat-exp-food',
+              note: 'Kopi susu',
+              occurredAt: now,
+              source: 'voice',
+              createdAt: now,
+              updatedAt: now,
+              deletedAt: null,
+            },
+          },
+        ],
+      }),
+    });
+    expect(pushRes.status).toBe(200);
+
+    // Instance 2 (simulated serverless cold start with brand-new NetlifyBlobsApiStore)
+    const store2 = new NetlifyBlobsApiStore({ blobs: mockBlobs });
+    const app2 = createApp({ store: store2, config });
+
+    // Re-login after cold start must produce the EXACT same deterministic userId and pull the persisted transaction
+    const login2 = await (
+      await app2.request('/api/v1/auth/dev-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'rochman.ryeka@gmail.com', name: 'Rochman', deviceId: 'phone-2' }),
+      })
+    ).json();
+
+    expect(login2.user.id).toBe(login1.user.id);
+
+    const pullRes = await app2.request('/api/v1/sync/pull?cursor=0', {
+      headers: { Authorization: `Bearer ${login2.accessToken}` },
+    });
+    expect(pullRes.status).toBe(200);
+    const pullJson = await pullRes.json();
+    expect(pullJson.changes.transactions).toHaveLength(1);
+    expect(pullJson.changes.transactions[0].id).toBe(txId);
+    expect(pullJson.changes.transactions[0].amount).toBe(15000);
   });
 });

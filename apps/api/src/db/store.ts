@@ -35,7 +35,7 @@ export interface StoredRefreshToken {
 }
 
 export interface ApiStore {
-  readonly kind: 'postgres' | 'memory';
+  readonly kind: 'postgres' | 'netlify-blobs' | 'memory';
   upsertGoogleUser(input: {
     googleSub: string;
     email: string;
@@ -64,7 +64,12 @@ function emptyChanges(): SyncPullChanges {
   };
 }
 
-function validateEntityPayload(entityType: SyncEntityType, payload: Record<string, unknown>) {
+export function deriveDeterministicUserId(googleSub: string): string {
+  const hash = crypto.createHash('sha256').update(`veridger:user:${googleSub}`).digest('hex');
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-5${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+}
+
+export function validateEntityPayload(entityType: SyncEntityType, payload: Record<string, unknown>) {
   switch (entityType) {
     case 'wallets':
       return walletSchema.parse(payload);
@@ -139,7 +144,7 @@ export class MemoryApiStore implements ApiStore {
       this.usersById.set(existingId, updated);
       return { id: updated.id, email: updated.email, name: updated.name, avatarUrl: updated.avatarUrl };
     }
-    const id = crypto.randomUUID();
+    const id = deriveDeterministicUserId(input.googleSub);
     const record = { id, ...input };
     this.usersById.set(id, record);
     this.usersBySub.set(input.googleSub, id);
