@@ -180,6 +180,40 @@ export class SyncEngine {
     await this.flushNow({ ignoreBackoff: true });
   }
 
+  async retryQueueItem(queueId: number): Promise<void> {
+    await this.database.syncQueue.update(queueId, {
+      status: 'pending',
+      retryCount: 0,
+      nextRetryAt: 0,
+      lastError: null,
+    });
+    this.lastError = null;
+    await this.emitSnapshot();
+    await this.flushNow({ ignoreBackoff: true });
+  }
+
+  async discardQueueItem(queueId: number): Promise<void> {
+    await this.database.syncQueue.delete(queueId);
+    const remainingFailed = await this.database.syncQueue.where('status').equals('failed').count();
+    if (remainingFailed === 0) {
+      this.lastError = null;
+    }
+    await this.appendLog('info', '1 item antrean gagal dihapus dari antrean', 1);
+    await this.emitSnapshot();
+  }
+
+  async clearFailedQueue(): Promise<number> {
+    const failed = await this.database.syncQueue.where('status').equals('failed').toArray();
+    const ids = failed.map((f) => f.queueId).filter((id): id is number => id !== undefined);
+    if (ids.length > 0) {
+      await this.database.syncQueue.bulkDelete(ids);
+      await this.appendLog('info', `${ids.length} item antrean gagal dibersihkan`, ids.length);
+    }
+    this.lastError = null;
+    await this.emitSnapshot();
+    return ids.length;
+  }
+
   async forceFullPull(): Promise<{ ok: boolean; pulledCount: number }> {
     const ok = await this.flushNow({ ignoreBackoff: true, pullFirst: true, forceFullPull: true });
     return { ok, pulledCount: this.lastPulledCount };
@@ -427,6 +461,19 @@ export class SyncEngine {
     await this.emitSnapshot();
 
     try {
+      // Recover any items left stuck in 'processing' if a previous tab closed mid-flight
+      const staleProcessing = await this.database.syncQueue.where('status').equals('processing').toArray();
+      if (staleProcessing.length > 0) {
+        const staleIds = staleProcessing
+          .map((item) => item.queueId)
+          .filter((id): id is number => id !== undefined);
+        if (staleIds.length > 0) {
+          await this.database.syncQueue.bulkUpdate(
+            staleIds.map((key) => ({ key, changes: { status: 'pending' as const } })),
+          );
+        }
+      }
+
       const [localHasData, cursorMeta] = await Promise.all([
         hasLocalUserData(this.database),
         this.database.syncMeta.get('lastPulledCursor'),

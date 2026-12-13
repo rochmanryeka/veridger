@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertCircle, CheckCircle2, Cloud, CloudDownload, RefreshCw, RotateCcw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Cloud, CloudDownload, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { formatTimeId } from '@veridger/shared';
 import { db } from '../../db/database';
 import { syncEngine } from '../../sync/syncEngine';
@@ -94,7 +94,7 @@ export function SyncQueueSheet() {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => void handleSyncNow()}
@@ -133,19 +133,38 @@ export function SyncQueueSheet() {
           )}
 
           {syncSnapshot.failedCount > 0 && (
-            <button
-              type="button"
-              onClick={() => void syncEngine.retryAllFailed()}
-              className="flex h-10 items-center justify-center gap-1 rounded-xl border px-3 text-[12px] font-semibold"
-              style={{
-                backgroundColor: 'var(--v-surface-1)',
-                borderColor: 'var(--v-hairline-strong)',
-                color: 'var(--v-ink-primary)',
-              }}
-            >
-              <RotateCcw size={13} />
-              <span>Ulangi</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => void syncEngine.retryAllFailed()}
+                className="flex h-10 items-center justify-center gap-1 rounded-xl border px-3 text-[12px] font-semibold"
+                style={{
+                  backgroundColor: 'var(--v-surface-1)',
+                  borderColor: 'var(--v-hairline-strong)',
+                  color: 'var(--v-ink-primary)',
+                }}
+              >
+                <RotateCcw size={13} />
+                <span>Ulangi</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const count = await syncEngine.clearFailedQueue();
+                  showToast({ message: `${count} antrean gagal dibersihkan.`, tone: 'default' });
+                }}
+                aria-label="Bersihkan semua antrean gagal"
+                className="flex h-10 items-center justify-center gap-1 rounded-xl border px-3 text-[12px] font-semibold"
+                style={{
+                  backgroundColor: 'var(--v-expense-soft)',
+                  borderColor: 'var(--v-expense)',
+                  color: 'var(--v-expense)',
+                }}
+              >
+                <Trash2 size={13} />
+                <span>Hapus Gagal</span>
+              </button>
+            </>
           )}
         </div>
 
@@ -200,8 +219,8 @@ export function SyncQueueSheet() {
               style={{ backgroundColor: 'var(--v-surface-1)', borderColor: 'var(--v-hairline)' }}
             >
               {queueItems.map((item) => (
-                <div key={item.queueId} className="flex items-center justify-between gap-2 px-3 py-2.5">
-                  <div className="min-w-0">
+                <div key={item.queueId} className="flex items-start justify-between gap-2 px-3 py-2.5">
+                  <div className="min-w-0 flex-1">
                     <div className="truncate text-[12.5px] font-medium" style={{ color: 'var(--v-ink-primary)' }}>
                       {item.label}
                     </div>
@@ -210,30 +229,65 @@ export function SyncQueueSheet() {
                       {item.retryCount > 0 ? ` · coba ${item.retryCount}x` : ''}
                     </div>
                     {item.lastError && (
-                      <div className="mt-0.5 truncate text-[10.5px]" style={{ color: 'var(--v-expense)' }}>
+                      <div className="mt-0.5 break-words text-[10.5px]" style={{ color: 'var(--v-expense)' }}>
                         {item.lastError}
                       </div>
                     )}
                   </div>
-                  <span
-                    className="shrink-0 rounded-md px-2 py-0.5 text-[10.5px] font-semibold"
-                    style={{
-                      backgroundColor:
-                        item.status === 'failed'
-                          ? 'var(--v-expense-soft)'
-                          : item.status === 'processing'
-                            ? 'var(--v-accent-soft)'
-                            : 'var(--v-warning-soft)',
-                      color:
-                        item.status === 'failed'
-                          ? 'var(--v-expense)'
-                          : item.status === 'processing'
-                            ? 'var(--v-accent)'
-                            : 'var(--v-warning)',
-                    }}
-                  >
-                    {item.status === 'failed' ? 'Gagal' : item.status === 'processing' ? 'Kirim' : 'Antre'}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span
+                      className="rounded-md px-2 py-0.5 text-[10.5px] font-semibold"
+                      style={{
+                        backgroundColor:
+                          item.status === 'failed'
+                            ? 'var(--v-expense-soft)'
+                            : item.status === 'processing'
+                              ? 'var(--v-accent-soft)'
+                              : 'var(--v-warning-soft)',
+                        color:
+                          item.status === 'failed'
+                            ? 'var(--v-expense)'
+                            : item.status === 'processing'
+                              ? 'var(--v-accent)'
+                              : 'var(--v-warning)',
+                      }}
+                    >
+                      {item.status === 'failed' ? 'Gagal' : item.status === 'processing' ? 'Kirim' : 'Antre'}
+                    </span>
+                    {item.status === 'failed' && item.queueId !== undefined && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void syncEngine.retryQueueItem(item.queueId!)}
+                          aria-label="Ulangi item ini"
+                          className="flex h-6 w-6 items-center justify-center rounded-md border"
+                          style={{
+                            backgroundColor: 'var(--v-surface-2)',
+                            borderColor: 'var(--v-hairline)',
+                            color: 'var(--v-ink-secondary)',
+                          }}
+                        >
+                          <RotateCcw size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await syncEngine.discardQueueItem(item.queueId!);
+                            showToast({ message: 'Item gagal dihapus dari antrean.', tone: 'default' });
+                          }}
+                          aria-label="Hapus item gagal dari antrean"
+                          className="flex h-6 w-6 items-center justify-center rounded-md border"
+                          style={{
+                            backgroundColor: 'var(--v-expense-soft)',
+                            borderColor: 'var(--v-expense)',
+                            color: 'var(--v-expense)',
+                          }}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
