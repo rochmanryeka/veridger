@@ -93,7 +93,8 @@ export function SettingsSheet() {
 
   const handleLogout = async () => {
     await setAuthSession(null);
-    showToast({ message: 'Keluar dari akun cloud. Data lokal tetap aman di perangkat.', tone: 'default' });
+    closeSettingsSheet();
+    showToast({ message: 'Berhasil keluar. Data lokal di perangkat ini telah dibersihkan.', tone: 'default' });
   };
 
   const handleExportCsv = async () => {

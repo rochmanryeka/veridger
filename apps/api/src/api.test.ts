@@ -239,4 +239,63 @@ describe('@veridger/api HTTP integration', () => {
     expect(fbJson.engine).toBe('local');
     expect(fbJson.items[0].amount).toBe(24000);
   });
+
+  it('enforces ALLOWED_EMAILS single-owner allowlist and AI JWT auth guard', async () => {
+    const store = new MemoryApiStore();
+    const lockedConfig = loadConfig({
+      NODE_ENV: 'test',
+      JWT_SECRET: 'test-secret-veridger-at-least-32-characters-long',
+      ENABLE_DEV_AUTH: 'true',
+      ALLOWED_EMAILS: 'rochman.ryeka@gmail.com',
+      REQUIRE_AUTH_FOR_AI: 'true',
+      GEMINI_MODEL: 'gemini-3.5-flash-lite',
+    });
+    const app = createApp({ store, config: lockedConfig });
+
+    // Unauthorized email is rejected with 403
+    const deniedRes = await app.request('/api/v1/auth/dev-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'other@example.com', name: 'Other', deviceId: 'dev-x' }),
+    });
+    expect(deniedRes.status).toBe(403);
+
+    // Owner email succeeds
+    const ownerRes = await app.request('/api/v1/auth/dev-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'Rochman.Ryeka@gmail.com', name: 'Rochman', deviceId: 'dev-owner' }),
+    });
+    expect(ownerRes.status).toBe(200);
+    const ownerSession = await ownerRes.json();
+
+    // AI endpoint rejects unauthenticated calls with 401
+    const unauthAiRes = await app.request('/api/v1/ai/parse-voice', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: 'beli kopi 15rb',
+        referenceIso: '2026-12-13T13:00:00+07:00',
+        wallets: [],
+        categories: [],
+      }),
+    });
+    expect(unauthAiRes.status).toBe(401);
+
+    // AI endpoint accepts authenticated owner
+    const authAiRes = await app.request('/api/v1/ai/parse-voice', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerSession.accessToken}`,
+      },
+      body: JSON.stringify({
+        text: 'beli kopi 15rb',
+        referenceIso: '2026-12-13T13:00:00+07:00',
+        wallets: [{ id: 'w-1', name: 'Tunai', type: 'cash' }],
+        categories: [{ id: 'cat-exp-food', name: 'Makan & Minum', type: 'expense' }],
+      }),
+    });
+    expect(authAiRes.status).toBe(200);
+  });
 });

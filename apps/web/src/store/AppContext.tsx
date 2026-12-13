@@ -1,13 +1,17 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getMonthKey, type Transaction } from '@veridger/shared';
-import { ensureSeeded, enqueueAllLocalForCloudMerge } from '../db/repository';
+import { clearAllLocalData, ensureSeeded, enqueueAllLocalForCloudMerge } from '../db/repository';
 import {
   completeGoogleCallbackIfPresent,
   loadStoredSession,
   saveStoredSession,
   type StoredAuthSession,
 } from '../platform/authBridge';
-import { fetchServerCapabilities, type ServerCapabilities } from '../sync/apiClient';
+import {
+  fetchServerCapabilities,
+  revokeServerRefreshToken,
+  type ServerCapabilities,
+} from '../sync/apiClient';
 import { syncEngine, type SyncSnapshot } from '../sync/syncEngine';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -47,6 +51,8 @@ interface AppContextValue {
   setActiveMonth: (monthKey: string) => void;
   session: StoredAuthSession | null;
   setAuthSession: (session: StoredAuthSession | null, opts?: { mergeLocal?: boolean }) => Promise<void>;
+  authError: string | null;
+  clearAuthError: () => void;
   capabilities: ServerCapabilities;
   refreshCapabilities: () => Promise<void>;
   syncSnapshot: SyncSnapshot;
@@ -85,9 +91,12 @@ const DEFAULT_CAPABILITIES: ServerCapabilities = {
   googleOAuthConfigured: false,
   googleClientId: import.meta.env.VITE_GOOGLE_CLIENT_ID || null,
   devAuthEnabled: import.meta.env.VITE_ENABLE_DEV_AUTH === 'true',
+  restrictedAccess: false,
   geminiConfigured: false,
   geminiModel: 'veridger-local-id-v1',
 };
+
+const LAST_USER_STORAGE_KEY = 'veridger_last_user_id';
 
 function readPref<T>(key: string, fallback: T): T {
   try {
@@ -112,6 +121,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeMonth, setActiveMonth] = useState<string>(() => getMonthKey(new Date()));
 
   const [session, setSessionState] = useState<StoredAuthSession | null>(() => loadStoredSession());
+  const [authError, setAuthError] = useState<string | null>(null);
   const [capabilities, setCapabilities] = useState<ServerCapabilities>(DEFAULT_CAPABILITIES);
   const [syncSnapshot, setSyncSnapshot] = useState<SyncSnapshot>(DEFAULT_SYNC_SNAPSHOT);
 
@@ -189,22 +199,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCapabilities(caps);
   }, []);
 
+  const clearAuthError = useCallback(() => setAuthError(null), []);
+
+  const prepareLocalWorkspaceForUser = useCallback(async (userId: string) => {
+    try {
+      const previousUserId = localStorage.getItem(LAST_USER_STORAGE_KEY);
+      if (previousUserId && previousUserId !== userId) {
+        await clearAllLocalData();
+      }
+      localStorage.setItem(LAST_USER_STORAGE_KEY, userId);
+    } catch {
+      // Ignore storage restrictions
+    }
+    await ensureSeeded();
+  }, []);
+
   const setAuthSession = useCallback(
     async (next: StoredAuthSession | null, opts?: { mergeLocal?: boolean }) => {
+      if (!next) {
+        const previous = loadStoredSession();
+        syncEngine.stop();
+        saveStoredSession(null);
+        setSessionState(null);
+        setTxSheet({ open: false, editing: null });
+        setVoiceSheetOpen(false);
+        setSyncSheetOpen(false);
+        setSettingsSheetOpen(false);
+        if (previous?.refreshToken) {
+          void revokeServerRefreshToken(previous.refreshToken);
+        }
+        await clearAllLocalData();
+        try {
+          localStorage.removeItem(LAST_USER_STORAGE_KEY);
+        } catch {
+          // Ignore
+        }
+        await syncEngine.emitSnapshot();
+        return;
+      }
+
+      setAuthError(null);
+      await prepareLocalWorkspaceForUser(next.user.id);
       saveStoredSession(next);
       setSessionState(next);
-      if (next && opts?.mergeLocal) {
+      if (opts?.mergeLocal) {
         await enqueueAllLocalForCloudMerge();
       }
+      syncEngine.start();
       await syncEngine.emitSnapshot();
-      if (next) {
-        void syncEngine.flushNow({ ignoreBackoff: true });
-      }
+      void syncEngine.flushNow({ ignoreBackoff: true });
     },
-    [],
+    [prepareLocalWorkspaceForUser],
   );
 
-  // Initialize DB seed, OAuth callback, Sync Engine, and server capabilities
+  // Initialize OAuth callback, gated DB seed, Sync Engine, and server capabilities
   useEffect(() => {
     let active = true;
     const unsubSync = syncEngine.subscribe((snap) => {
@@ -212,25 +260,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
 
     (async () => {
-      await ensureSeeded();
+      let currentSession = loadStoredSession();
       try {
         const callbackSession = await completeGoogleCallbackIfPresent();
         if (callbackSession && active) {
-          setSessionState({ ...callbackSession, obtainedAt: Date.now() });
+          currentSession = { ...callbackSession, obtainedAt: Date.now() };
+          await prepareLocalWorkspaceForUser(currentSession.user.id);
+          setSessionState(currentSession);
+          setAuthError(null);
           await enqueueAllLocalForCloudMerge();
           showToast({ message: `Masuk sebagai ${callbackSession.user.name}`, tone: 'success' });
         }
       } catch (err) {
         if (active) {
-          showToast({
-            message: err instanceof Error ? err.message : 'Gagal menyelesaikan login Google.',
-            tone: 'error',
-          });
+          const msg = err instanceof Error ? err.message : 'Gagal menyelesaikan login Google.';
+          setAuthError(msg);
+          showToast({ message: msg, tone: 'error' });
         }
       }
 
-      syncEngine.start();
-      void refreshCapabilities();
+      if (currentSession) {
+        await prepareLocalWorkspaceForUser(currentSession.user.id);
+        syncEngine.start();
+        void syncEngine.flushNow({ ignoreBackoff: true });
+      } else {
+        syncEngine.stop();
+      }
+
+      await refreshCapabilities();
       if (active) setReady(true);
     })();
 
@@ -239,7 +296,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unsubSync();
       syncEngine.stop();
     };
-  }, [refreshCapabilities, showToast]);
+  }, [prepareLocalWorkspaceForUser, refreshCapabilities, showToast]);
 
   const openCalendarForMonth = useCallback((monthKey?: string) => {
     if (monthKey) setActiveMonth(monthKey);
@@ -284,6 +341,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setActiveMonth,
       session,
       setAuthSession,
+      authError,
+      clearAuthError,
       capabilities,
       refreshCapabilities,
       syncSnapshot,
@@ -319,6 +378,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activeMonth,
       session,
       setAuthSession,
+      authError,
+      clearAuthError,
       capabilities,
       refreshCapabilities,
       syncSnapshot,

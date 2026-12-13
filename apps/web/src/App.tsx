@@ -1,4 +1,5 @@
 import { MobileShell } from './components/MobileShell';
+import { LoginGateScreen } from './features/auth/LoginGateScreen';
 import { HomeScreen } from './features/home/HomeScreen';
 import { PlansScreen } from './features/plans/PlansScreen';
 import { ReportsScreen } from './features/reports/ReportsScreen';
@@ -10,7 +11,7 @@ import { VoiceCaptureSheet } from './features/voice/VoiceCaptureSheet';
 import { AppProvider, useApp } from './store/AppContext';
 
 function VeridgerAppContent() {
-  const { ready, activeTab } = useApp();
+  const { ready, session, activeTab } = useApp();
 
   if (!ready) {
     return (
@@ -21,6 +22,10 @@ function VeridgerAppContent() {
         Memuat Veridger...
       </div>
     );
+  }
+
+  if (!session) {
+    return <LoginGateScreen />;
   }
 
   return (

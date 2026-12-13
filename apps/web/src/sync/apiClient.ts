@@ -28,6 +28,7 @@ export interface ServerCapabilities {
   googleOAuthConfigured: boolean;
   googleClientId: string | null;
   devAuthEnabled: boolean;
+  restrictedAccess: boolean;
   geminiConfigured: boolean;
   geminiModel: string;
 }
@@ -47,12 +48,14 @@ export async function fetchServerCapabilities(): Promise<ServerCapabilities> {
       googleOAuthConfigured?: boolean;
       googleClientId?: string | null;
       devAuthEnabled?: boolean;
+      restrictedAccess?: boolean;
     };
     return {
       reachable: true,
       googleOAuthConfigured: Boolean(auth.googleOAuthConfigured),
       googleClientId: auth.googleClientId ?? null,
       devAuthEnabled: Boolean(auth.devAuthEnabled),
+      restrictedAccess: Boolean(auth.restrictedAccess),
       geminiConfigured: Boolean(health.ai?.geminiConfigured),
       geminiModel: health.ai?.model ?? 'gemini-3.5-flash-lite',
     };
@@ -62,9 +65,22 @@ export async function fetchServerCapabilities(): Promise<ServerCapabilities> {
       googleOAuthConfigured: false,
       googleClientId: import.meta.env.VITE_GOOGLE_CLIENT_ID || null,
       devAuthEnabled: import.meta.env.VITE_ENABLE_DEV_AUTH === 'true',
+      restrictedAccess: false,
       geminiConfigured: false,
       geminiModel: 'veridger-local-id-v1',
     };
+  }
+}
+
+export async function revokeServerRefreshToken(refreshToken: string): Promise<void> {
+  try {
+    await fetch(`${getApiBaseUrl()}/api/v1/auth/logout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+  } catch {
+    // Best-effort revocation when offline
   }
 }
 

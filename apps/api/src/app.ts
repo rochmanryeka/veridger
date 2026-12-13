@@ -66,7 +66,7 @@ export function createApp({ store, config, geminiRunner }: CreateAppOptions) {
 
   app.route('/api/v1/auth', createAuthRoutes(store, config));
   app.route('/api/v1/sync', createSyncRoutes(store, config));
-  app.route('/api/v1/ai', createAiRoutes(voiceAiService));
+  app.route('/api/v1/ai', createAiRoutes(voiceAiService, config));
 
   return app;
 }

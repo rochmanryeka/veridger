@@ -63,6 +63,14 @@ async function issueSession(
   };
 }
 
+function isEmailAllowed(email: string, config: ApiConfig): boolean {
+  if (config.allowedEmails.length === 0) return true;
+  return config.allowedEmails.includes(email.trim().toLowerCase());
+}
+
+const FORBIDDEN_ACCOUNT_MSG =
+  'Akun Google ini tidak memiliki izin akses ke Veridger. Gunakan akun pemilik yang terdaftar.';
+
 export function createAuthRoutes(store: ApiStore, config: ApiConfig) {
   const router = new Hono();
 
@@ -71,6 +79,7 @@ export function createAuthRoutes(store: ApiStore, config: ApiConfig) {
       googleOAuthConfigured: Boolean(config.googleClientId && config.googleClientSecret),
       googleClientId: config.googleClientId || null,
       devAuthEnabled: config.enableDevAuth,
+      restrictedAccess: config.allowedEmails.length > 0,
     });
   });
 
@@ -84,6 +93,9 @@ export function createAuthRoutes(store: ApiStore, config: ApiConfig) {
       },
       config,
     );
+    if (!isEmailAllowed(identity.email, config)) {
+      return c.json({ error: FORBIDDEN_ACCOUNT_MSG }, 403);
+    }
     const user = await store.upsertGoogleUser(identity);
     const session = await issueSession(store, config, user, body.deviceId);
     return c.json(session);
@@ -92,6 +104,9 @@ export function createAuthRoutes(store: ApiStore, config: ApiConfig) {
   router.post('/google/id-token', async (c) => {
     const body = googleIdTokenSchema.parse(await c.req.json());
     const identity = await verifyGoogleIdToken(body.idToken, config);
+    if (!isEmailAllowed(identity.email, config)) {
+      return c.json({ error: FORBIDDEN_ACCOUNT_MSG }, 403);
+    }
     const user = await store.upsertGoogleUser(identity);
     const session = await issueSession(store, config, user, body.deviceId);
     return c.json(session);
@@ -103,6 +118,9 @@ export function createAuthRoutes(store: ApiStore, config: ApiConfig) {
     }
     const raw = await c.req.json().catch(() => ({}));
     const body = devLoginSchema.parse(raw);
+    if (!isEmailAllowed(body.email, config)) {
+      return c.json({ error: FORBIDDEN_ACCOUNT_MSG }, 403);
+    }
     const user = await store.upsertGoogleUser({
       googleSub: `dev:${body.email.toLowerCase()}`,
       email: body.email,
@@ -123,6 +141,10 @@ export function createAuthRoutes(store: ApiStore, config: ApiConfig) {
     const user = await store.getUserById(stored.userId);
     if (!user) {
       return c.json({ error: 'Pengguna tidak ditemukan.' }, 401);
+    }
+    if (!isEmailAllowed(user.email, config)) {
+      await store.revokeRefreshToken(stored.id);
+      return c.json({ error: FORBIDDEN_ACCOUNT_MSG }, 403);
     }
 
     await store.revokeRefreshToken(stored.id);

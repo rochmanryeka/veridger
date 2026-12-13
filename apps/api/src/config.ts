@@ -9,6 +9,8 @@ export interface ApiConfig {
   googleClientId: string;
   googleClientSecret: string;
   googleRedirectUri: string;
+  allowedEmails: string[];
+  requireAuthForAi: boolean;
   enableDevAuth: boolean;
   geminiApiKey: string;
   geminiModel: string;
@@ -29,6 +31,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   ].filter(Boolean);
   const corsRaw = env.CORS_ORIGIN ?? defaultOrigins.join(',');
   const defaultRedirect = env.URL ? `${env.URL.replace(/\/+$/, '')}/auth/callback` : 'http://localhost:5173/auth/callback';
+  const allowedEmails = (env.ALLOWED_EMAILS ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
   return {
     port: Number.parseInt(env.PORT ?? '8787', 10),
     nodeEnv,
@@ -41,6 +47,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     googleClientId: env.GOOGLE_CLIENT_ID ?? '',
     googleClientSecret: env.GOOGLE_CLIENT_SECRET ?? '',
     googleRedirectUri: env.GOOGLE_REDIRECT_URI ?? defaultRedirect,
+    allowedEmails,
+    requireAuthForAi: isProdRuntime
+      ? (env.REQUIRE_AUTH_FOR_AI ?? 'true') === 'true'
+      : env.REQUIRE_AUTH_FOR_AI === 'true',
     enableDevAuth: isProdRuntime ? env.ENABLE_DEV_AUTH === 'true' : (env.ENABLE_DEV_AUTH ?? 'true') === 'true',
     geminiApiKey: env.GEMINI_API_KEY ?? '',
     geminiModel: env.GEMINI_MODEL || 'gemini-3.5-flash-lite',

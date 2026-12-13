@@ -849,4 +849,36 @@ export async function copyPreviousMonthBudgets(
   return copied;
 }
 
+export async function clearAllLocalData(database: VeridgerDatabase = db): Promise<void> {
+  await database.transaction(
+    'rw',
+    [
+      database.wallets,
+      database.categories,
+      database.transactions,
+      database.budgets,
+      database.savingsGoals,
+      database.debts,
+      database.debtPayments,
+      database.syncQueue,
+      database.syncLog,
+      database.syncMeta,
+    ],
+    async () => {
+      await Promise.all([
+        database.wallets.clear(),
+        database.categories.clear(),
+        database.transactions.clear(),
+        database.budgets.clear(),
+        database.savingsGoals.clear(),
+        database.debts.clear(),
+        database.debtPayments.clear(),
+        database.syncQueue.clear(),
+        database.syncLog.clear(),
+        database.syncMeta.clear(),
+      ]);
+    },
+  );
+}
+
 export { getMonthKey };
