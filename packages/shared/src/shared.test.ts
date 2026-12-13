@@ -103,4 +103,61 @@ describe('@veridger/shared Indonesian natural voice parser', () => {
     expect(res.items[0]).toMatchObject({ type: 'expense', amount: 5000, categoryId: 'cat-exp-transport' });
     expect(res.items[1]).toMatchObject({ type: 'transfer', amount: 500000, walletId: 'w-bca', toWalletId: 'w-gopay' });
   });
+
+  it('dynamically matches newly created custom wallets and custom categories without hardcoding', () => {
+    const customWallets = [
+      ...wallets,
+      { id: 'w-jago', name: 'Bank Jago', type: 'bank' },
+      { id: 'w-seabank', name: 'SeaBank Tabungan', type: 'savings' },
+    ];
+    const customCategories = [
+      ...categories,
+      { id: 'cat-custom-kpr', name: 'Cicilan Rumah', type: 'expense' as const },
+      { id: 'cat-custom-royalti', name: 'Royalti Konten', type: 'income' as const },
+    ];
+
+    // Exact custom wallet match on income: "pemasukan bank jago 1jt"
+    const incomeRes = parseIndonesianNaturalText({
+      text: 'pemasukan bank jago 1jt',
+      referenceIso: refIso,
+      wallets: customWallets,
+      categories: customCategories,
+    });
+    expect(incomeRes.items).toHaveLength(1);
+    expect(incomeRes.items[0]).toMatchObject({
+      type: 'income',
+      amount: 1000000,
+      walletId: 'w-jago',
+    });
+
+    // Distinctive token match ("jago") + custom category ("Cicilan Rumah")
+    const expenseRes = parseIndonesianNaturalText({
+      text: 'bayar cicilan rumah 3jt pakai jago',
+      referenceIso: refIso,
+      wallets: customWallets,
+      categories: customCategories,
+    });
+    expect(expenseRes.items).toHaveLength(1);
+    expect(expenseRes.items[0]).toMatchObject({
+      type: 'expense',
+      amount: 3000000,
+      walletId: 'w-jago',
+      categoryId: 'cat-custom-kpr',
+    });
+
+    // Custom income category + another custom wallet
+    const customIncRes = parseIndonesianNaturalText({
+      text: 'terima royalti konten 750rb ke seabank',
+      referenceIso: refIso,
+      wallets: customWallets,
+      categories: customCategories,
+    });
+    expect(customIncRes.items).toHaveLength(1);
+    expect(customIncRes.items[0]).toMatchObject({
+      type: 'income',
+      amount: 750000,
+      walletId: 'w-seabank',
+      categoryId: 'cat-custom-royalti',
+    });
+  });
 });

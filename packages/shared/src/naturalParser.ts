@@ -325,32 +325,110 @@ function splitIntoClauses(rawText: string): string[] {
   return finalParts.length > 0 ? finalParts : [normalized];
 }
 
-function matchCategory(
-  textLower: string,
+const GENERIC_WALLET_STOPWORDS = new Set([
+  'dompet',
+  'rekening',
+  'bank',
+  'akun',
+  'kartu',
+  'wallet',
+  'ewallet',
+  'tabungan',
+  'utama',
+  'pribadi',
+  'saya',
+  'tunai',
+  'cash',
+]);
+
+const GENERIC_CATEGORY_STOPWORDS = new Set([
+  'dan',
+  'atau',
+  'lainnya',
+  'biaya',
+  'uang',
+  'pengeluaran',
+  'pemasukan',
+  'bulanan',
+]);
+
+function normalizeForMatch(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function findWholePhraseIndex(haystack: string, needle: string): number {
+  if (!needle) return -1;
+  const match = new RegExp(`(?:^|\\s)(${escapeRegExp(needle)})(?:$|\\s)`, 'i').exec(haystack);
+  if (!match) return -1;
+  return match.index + (match[0].length - match[1].length);
+}
+
+export function matchDynamicCategoryFromText(
+  rawText: string,
   txType: 'income' | 'expense' | 'transfer',
   categories: Array<{ id: string; name: string; type: 'income' | 'expense' }>,
-): { categoryId: string | null; categoryName: string | null } {
+): { categoryId: string | null; categoryName: string | null; matched: boolean } {
   if (txType === 'transfer') {
-    return { categoryId: null, categoryName: null };
+    return { categoryId: null, categoryName: null, matched: false };
   }
 
   const available = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
   const typedCategories = available.filter((c) => c.type === txType);
+  const normText = normalizeForMatch(rawText);
+  const textLower = rawText.toLowerCase();
 
-  // 1. Direct category name match
-  for (const cat of typedCategories) {
-    if (textLower.includes(cat.name.toLowerCase())) {
-      return { categoryId: cat.id, categoryName: cat.name };
-    }
+  // 1. Dynamic direct & token match against ALL user categories (longest/most specific name wins)
+  const scoredCats = typedCategories
+    .map((cat) => {
+      const normName = normalizeForMatch(cat.name);
+      if (!normName) return null;
+
+      // Exact full category name phrase match
+      if (findWholePhraseIndex(normText, normName) >= 0) {
+        return { cat, score: 1000 + normName.length };
+      }
+
+      // Distinctive token match (e.g. custom category "Cicilan Rumah" or "Kopi & Nongkrong")
+      const tokens = normName
+        .split(' ')
+        .filter((t) => t.length >= 3 && !GENERIC_CATEGORY_STOPWORDS.has(t));
+      let tokenScore = 0;
+      for (const tok of tokens) {
+        if (findWholePhraseIndex(normText, tok) >= 0) {
+          tokenScore += 200 + tok.length;
+        }
+      }
+      if (tokenScore > 0) {
+        return { cat, score: tokenScore };
+      }
+      return null;
+    })
+    .filter((x): x is { cat: { id: string; name: string; type: 'income' | 'expense' }; score: number } => x !== null)
+    .sort((a, b) => b.score - a.score);
+
+  if (scoredCats.length > 0) {
+    return {
+      categoryId: scoredCats[0].cat.id,
+      categoryName: scoredCats[0].cat.name,
+      matched: true,
+    };
   }
 
-  // 2. Keyword match mapped to known category IDs
+  // 2. General Indonesian keyword heuristics mapped dynamically to available categories
   for (const entry of CATEGORY_KEYWORD_MAP) {
     const found = entry.keywords.some((kw) => textLower.includes(kw));
     if (found) {
       const cat = typedCategories.find((c) => c.id === entry.categoryId);
       if (cat) {
-        return { categoryId: cat.id, categoryName: cat.name };
+        return { categoryId: cat.id, categoryName: cat.name, matched: true };
       }
     }
   }
@@ -361,7 +439,112 @@ function matchCategory(
     typedCategories[typedCategories.length - 1] ??
     null;
 
-  return fallback ? { categoryId: fallback.id, categoryName: fallback.name } : { categoryId: null, categoryName: null };
+  return fallback
+    ? { categoryId: fallback.id, categoryName: fallback.name, matched: false }
+    : { categoryId: null, categoryName: null, matched: false };
+}
+
+function scoreWalletsInText(
+  normText: string,
+  wallets: Array<{ id: string; name: string; type: string }>,
+): Array<{ wallet: { id: string; name: string; type: string }; score: number; index: number }> {
+  const scored: Array<{ wallet: { id: string; name: string; type: string }; score: number; index: number }> = [];
+
+  for (const w of wallets) {
+    const normName = normalizeForMatch(w.name);
+    if (!normName) continue;
+
+    // 1. Exact full wallet name match (e.g. "bank jago", "bca blu", "gopay")
+    const fullIdx = findWholePhraseIndex(normText, normName);
+    if (fullIdx >= 0) {
+      scored.push({ wallet: w, score: 1000 + normName.length, index: fullIdx });
+      continue;
+    }
+
+    // 2. Distinctive token match (e.g. "jago" matches "Bank Jago", ignoring generic words like "bank"/"dompet")
+    const tokens = normName
+      .split(' ')
+      .filter((t) => t.length >= 3 && !GENERIC_WALLET_STOPWORDS.has(t));
+    let bestTokenIdx = -1;
+    let tokenScore = 0;
+    for (const tok of tokens) {
+      const tIdx = findWholePhraseIndex(normText, tok);
+      if (tIdx >= 0) {
+        tokenScore += 250 + tok.length;
+        if (bestTokenIdx === -1 || tIdx < bestTokenIdx) {
+          bestTokenIdx = tIdx;
+        }
+      }
+    }
+    if (tokenScore > 0 && bestTokenIdx >= 0) {
+      scored.push({ wallet: w, score: tokenScore, index: bestTokenIdx });
+      continue;
+    }
+
+    // 3. Generic type fallback ONLY when user explicitly says "tunai"/"cash"
+    const cashIdx = Math.max(findWholePhraseIndex(normText, 'tunai'), findWholePhraseIndex(normText, 'cash'));
+    if (cashIdx >= 0 && w.type === 'cash') {
+      scored.push({ wallet: w, score: 50, index: cashIdx });
+    }
+  }
+
+  return scored;
+}
+
+export function matchDynamicWalletFromText(
+  rawText: string,
+  wallets: Array<{ id: string; name: string; type: string }>,
+  txType: 'income' | 'expense' | 'transfer' = 'expense',
+  fallbackFirst = true,
+): { walletId: string | null; toWalletId: string | null; matched: boolean } {
+  if (wallets.length === 0) return { walletId: null, toWalletId: null, matched: false };
+
+  const normText = normalizeForMatch(rawText);
+  if (!normText) {
+    return { walletId: fallbackFirst ? wallets[0].id : null, toWalletId: null, matched: false };
+  }
+
+  // For transfer with "ke", match source before "ke" and destination after "ke"
+  if (txType === 'transfer') {
+    const keSplit = normText.split(/\bke\b/i);
+    if (keSplit.length >= 2) {
+      const fromMatches = scoreWalletsInText(keSplit[0], wallets).sort((a, b) => b.score - a.score);
+      const toMatches = scoreWalletsInText(keSplit.slice(1).join(' '), wallets).sort((a, b) => b.score - a.score);
+      const fromWallet = fromMatches[0]?.wallet ?? null;
+      const toWallet = toMatches.find((m) => m.wallet.id !== fromWallet?.id)?.wallet ?? toMatches[0]?.wallet ?? null;
+      if (fromWallet && toWallet && fromWallet.id !== toWallet.id) {
+        return { walletId: fromWallet.id, toWalletId: toWallet.id, matched: true };
+      }
+    }
+  }
+
+  const allMatches = scoreWalletsInText(normText, wallets);
+  if (txType === 'transfer' && allMatches.length >= 2) {
+    const byPosition = [...allMatches].sort((a, b) => a.index - b.index);
+    const first = byPosition[0].wallet;
+    const second = byPosition.find((m) => m.wallet.id !== first.id)?.wallet ?? null;
+    return { walletId: first.id, toWalletId: second?.id ?? null, matched: true };
+  }
+
+  if (allMatches.length >= 1) {
+    const best = [...allMatches].sort((a, b) => b.score - a.score || a.index - b.index)[0];
+    return { walletId: best.wallet.id, toWalletId: null, matched: true };
+  }
+
+  return {
+    walletId: fallbackFirst ? wallets[0].id : null,
+    toWalletId: null,
+    matched: false,
+  };
+}
+
+function matchCategory(
+  textLower: string,
+  txType: 'income' | 'expense' | 'transfer',
+  categories: Array<{ id: string; name: string; type: 'income' | 'expense' }>,
+): { categoryId: string | null; categoryName: string | null } {
+  const res = matchDynamicCategoryFromText(textLower, txType, categories);
+  return { categoryId: res.categoryId, categoryName: res.categoryName };
 }
 
 function matchWallets(
@@ -369,36 +552,8 @@ function matchWallets(
   txType: 'income' | 'expense' | 'transfer',
   wallets: Array<{ id: string; name: string; type: string }>,
 ): { walletId: string | null; toWalletId: string | null } {
-  if (wallets.length === 0) return { walletId: null, toWalletId: null };
-
-  const matched = wallets
-    .map((w) => {
-      const nameLower = w.name.toLowerCase();
-      const idx = textLower.indexOf(nameLower);
-      if (idx >= 0) return { wallet: w, index: idx };
-      // Also match common short tokens like "tunai", "cash", "bca", "mandiri", "gopay", "ovo", "dana"
-      const tokens = nameLower.split(/\s+/).filter((t) => t.length >= 3 && t !== 'dompet' && t !== 'rekening');
-      for (const tok of tokens) {
-        const tIdx = textLower.indexOf(tok);
-        if (tIdx >= 0) return { wallet: w, index: tIdx };
-      }
-      if ((textLower.includes('tunai') || textLower.includes('cash')) && w.type === 'cash') {
-        return { wallet: w, index: Math.max(textLower.indexOf('tunai'), textLower.indexOf('cash')) };
-      }
-      return null;
-    })
-    .filter((x): x is { wallet: { id: string; name: string; type: string }; index: number } => x !== null)
-    .sort((a, b) => a.index - b.index);
-
-  if (txType === 'transfer' && matched.length >= 2) {
-    return { walletId: matched[0].wallet.id, toWalletId: matched[1].wallet.id };
-  }
-
-  if (matched.length >= 1) {
-    return { walletId: matched[0].wallet.id, toWalletId: null };
-  }
-
-  return { walletId: wallets[0].id, toWalletId: null };
+  const res = matchDynamicWalletFromText(textLower, wallets, txType, true);
+  return { walletId: res.walletId, toWalletId: res.toWalletId };
 }
 
 function cleanNote(segmentWithoutDate: string, amountText: string): string {

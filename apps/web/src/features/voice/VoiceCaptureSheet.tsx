@@ -81,9 +81,11 @@ export function VoiceCaptureSheet() {
     );
 
     triggerHaptic('success');
+    const walletNameById = new Map(wallets.map((w) => [w.id, w.name]));
+    const firstWalletName = saved[0] ? walletNameById.get(saved[0].walletId) : undefined;
     const summaryText =
       saved.length === 1
-        ? `Tercatat: ${saved[0].note} (${formatIdr(saved[0].amount)})`
+        ? `Tercatat${firstWalletName ? ` di ${firstWalletName}` : ''}: ${saved[0].note} (${formatIdr(saved[0].amount)})`
         : `${saved.length} transaksi tercatat dari suara ("${transcript.slice(0, 36)}...")`;
 
     showToast({
@@ -419,6 +421,7 @@ export function VoiceCaptureSheet() {
                       {item.note}
                     </div>
                     <div className="mt-0.5 text-[11px]" style={{ color: 'var(--v-ink-muted)' }}>
+                      {wallets.find((w) => w.id === item.walletId)?.name ?? 'Dompet'} ·{' '}
                       {item.categoryName ?? (item.type === 'transfer' ? 'Transfer' : 'Kategori')} ·{' '}
                       {formatDayHeadingId(toLocalDateKey(item.occurredAt))}
                     </div>

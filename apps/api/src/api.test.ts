@@ -410,4 +410,47 @@ describe('@veridger/api HTTP integration', () => {
     expect(pullJson.changes.transactions[0].id).toBe(txId);
     expect(pullJson.changes.transactions[0].amount).toBe(15000);
   });
+
+  it('dynamically resolves custom wallet like "Bank Jago" for Gemini voice income even if walletName is omitted', async () => {
+    const store = new MemoryApiStore();
+    const mockedApp = createApp({
+      store,
+      config,
+      geminiRunner: async () =>
+        JSON.stringify({
+          transcript: 'pemasukan bank jago 1jt',
+          items: [
+            {
+              type: 'income',
+              amount: 1000000,
+              dateOffsetDays: 0,
+              note: 'Pemasukan Bank Jago',
+              confidence: 0.95,
+              // Intentionally omit walletName to verify dynamic transcript/note fallback
+            },
+          ],
+        }),
+    });
+
+    const aiRes = await mockedApp.request('/api/v1/ai/parse-voice', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: 'pemasukan bank jago 1jt',
+        referenceIso: '2026-12-13T13:00:00+07:00',
+        wallets: [
+          { id: 'wallet-cash-default', name: 'Dompet Tunai', type: 'cash' },
+          { id: 'wallet-bank-jago', name: 'Bank Jago', type: 'bank' },
+        ],
+        categories: [{ id: 'cat-inc-other', name: 'Pemasukan Lain', type: 'income' }],
+      }),
+    });
+    expect(aiRes.status).toBe(200);
+    const aiJson = await aiRes.json();
+    expect(aiJson.engine).toBe('gemini');
+    expect(aiJson.items).toHaveLength(1);
+    expect(aiJson.items[0].type).toBe('income');
+    expect(aiJson.items[0].amount).toBe(1000000);
+    expect(aiJson.items[0].walletId).toBe('wallet-bank-jago');
+  });
 });

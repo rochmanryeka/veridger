@@ -100,15 +100,17 @@ export const VOICE_PARSE_JSON_SCHEMA = {
           },
           categoryName: {
             type: 'string',
-            description: 'Nama kategori paling cocok dari daftar kategori yang diberikan.',
+            description:
+              'Nama kategori paling cocok secara dinamis dari Daftar Kategori Pengguna (termasuk kategori kustom).',
           },
           walletName: {
             type: 'string',
-            description: 'Nama dompet asal jika disebut pengguna, jika tidak kosongkan.',
+            description:
+              'Nama dompet/rekening yang disebut pengguna dari Daftar Dompet Pengguna. Berlaku untuk pengeluaran, pemasukan (misal "pemasukan bank jago 1jt" -> "Bank Jago"), maupun dompet asal transfer. Kosongkan hanya jika tidak menyebut dompet.',
           },
           toWalletName: {
             type: 'string',
-            description: 'Nama dompet tujuan khusus untuk transaksi transfer.',
+            description: 'Nama dompet tujuan khusus untuk transaksi transfer (dari Daftar Dompet Pengguna).',
           },
           note: {
             type: 'string',

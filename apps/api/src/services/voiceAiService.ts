@@ -2,6 +2,8 @@ import { GoogleGenAI } from '@google/genai';
 import {
   DEFAULT_CATEGORIES,
   VOICE_PARSE_JSON_SCHEMA,
+  matchDynamicCategoryFromText,
+  matchDynamicWalletFromText,
   parseIndonesianNaturalText,
   type VoiceParsedItem,
   type VoiceParseRequest,
@@ -95,48 +97,68 @@ function resolveDateFromGemini(
   return { occurredAt: target.toISOString(), dateLabel: label };
 }
 
-function findCategoryByName(
-  name: string | undefined,
+function resolveDynamicCategory(
+  geminiCategoryName: string | undefined,
+  contextText: string,
   txType: 'income' | 'expense' | 'transfer',
   categories: VoiceParseRequest['categories'],
 ): { id: string | null; name: string | null } {
   if (txType === 'transfer') return { id: null, name: null };
-  const list = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
-  const typed = list.filter((c) => c.type === txType);
 
-  if (name) {
-    const lower = name.toLowerCase().trim();
-    const exact = typed.find((c) => c.name.toLowerCase() === lower);
-    if (exact) return { id: exact.id, name: exact.name };
-    const partial = typed.find(
-      (c) => c.name.toLowerCase().includes(lower) || lower.includes(c.name.toLowerCase()),
-    );
-    if (partial) return { id: partial.id, name: partial.name };
+  // 1. Try Gemini's chosen categoryName dynamically against the user's actual category list
+  if (geminiCategoryName) {
+    const byGemini = matchDynamicCategoryFromText(geminiCategoryName, txType, categories);
+    if (byGemini.matched) {
+      return { id: byGemini.categoryId, name: byGemini.categoryName };
+    }
   }
 
-  const fallback =
-    typed.find((c) => c.id === (txType === 'income' ? 'cat-inc-other' : 'cat-exp-other')) ??
-    typed[typed.length - 1] ??
-    null;
-  return fallback ? { id: fallback.id, name: fallback.name } : { id: null, name: null };
+  // 2. Fallback: scan note/transcript directly against the user's dynamic categories (including custom categories)
+  const byText = matchDynamicCategoryFromText(contextText, txType, categories);
+  return { id: byText.categoryId, name: byText.categoryName };
 }
 
-function findWalletByName(
-  name: string | undefined,
+function resolveDynamicWallets(
+  raw: RawGeminiVoiceItem,
+  contextText: string,
+  txType: 'income' | 'expense' | 'transfer',
   wallets: VoiceParseRequest['wallets'],
-  fallbackFirst: boolean,
-): string | null {
-  if (wallets.length === 0) return null;
-  if (name) {
-    const lower = name.toLowerCase().trim();
-    const exact = wallets.find((w) => w.name.toLowerCase() === lower);
-    if (exact) return exact.id;
-    const partial = wallets.find(
-      (w) => w.name.toLowerCase().includes(lower) || lower.includes(w.name.toLowerCase()),
-    );
-    if (partial) return partial.id;
+): { walletId: string | null; toWalletId: string | null } {
+  if (wallets.length === 0) return { walletId: null, toWalletId: null };
+
+  // 1. Match primary wallet from Gemini's walletName (or toWalletName for income if model placed it there)
+  const primaryHint = raw.walletName?.trim() || (txType === 'income' ? raw.toWalletName?.trim() : '');
+  let walletId: string | null = null;
+  if (primaryHint) {
+    const matched = matchDynamicWalletFromText(primaryHint, wallets, txType, false);
+    if (matched.matched) {
+      walletId = matched.walletId;
+    }
   }
-  return fallbackFirst ? wallets[0].id : null;
+
+  let toWalletId: string | null = null;
+  if (txType === 'transfer' && raw.toWalletName?.trim()) {
+    const matchedTo = matchDynamicWalletFromText(raw.toWalletName, wallets, 'expense', false);
+    if (matchedTo.matched) {
+      toWalletId = matchedTo.walletId;
+    }
+  }
+
+  // 2. Dynamic text fallback against the user's actual wallets if Gemini omitted or missed the wallet name
+  if (!walletId || (txType === 'transfer' && !toWalletId)) {
+    const fromText = matchDynamicWalletFromText(contextText, wallets, txType, false);
+    if (!walletId && fromText.matched) {
+      walletId = fromText.walletId;
+    }
+    if (txType === 'transfer' && !toWalletId && fromText.toWalletId && fromText.toWalletId !== walletId) {
+      toWalletId = fromText.toWalletId;
+    }
+  }
+
+  return {
+    walletId: walletId ?? wallets[0].id,
+    toWalletId: txType === 'transfer' ? toWalletId : null,
+  };
 }
 
 export class VoiceAiService {
@@ -188,7 +210,8 @@ export class VoiceAiService {
       'Pahami singkatan & bahasa sehari-hari Indonesia: 10rb/10 ribu = 10000, 24rb = 24000, 1,5jt = 1500000, goceng = 5000, ceban = 10000, noban = 20000, goban = 50000, cepek = 100000.',
       'Pahami waktu relatif: "hari ini"/"tadi" => dateOffsetDays = 0, "kemarin" => dateOffsetDays = -1, "kemarin lusa"/"2 hari lalu" => dateOffsetDays = -2.',
       'Jika pengguna menyebut beberapa transaksi sekaligus dalam 1 ucapan, kembalikan semuanya di array items.',
-      'Pilih categoryName dan walletName yang paling cocok dari daftar yang tersedia.',
+      'Cocokkan categoryName dan walletName secara dinamis dari Daftar Kategori Pengguna dan Daftar Dompet Pengguna (termasuk dompet/kategori kustom yang baru dibuat pengguna).',
+      'Jika pengguna menyebut nama dompet/rekening (misal "pemasukan bank jago 1jt", "beli kopi pakai bank jago 25rb", atau "transfer dari bca ke bank jago 500rb"), WAJIB isi walletName dengan nama persis dari Daftar Dompet Pengguna (termasuk untuk pemasukan). Khusus transfer, isi walletName (asal) dan toWalletName (tujuan).',
     ].join(' ');
 
     const promptText = [
@@ -239,15 +262,17 @@ export class VoiceAiService {
     const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
     const items: VoiceParsedItem[] = [];
 
+    const transcriptText = (parsed.transcript ?? req.text ?? '').trim();
+
     for (const raw of rawItems) {
       const amount = Math.round(Number(raw.amount ?? 0));
       if (!Number.isFinite(amount) || amount <= 0) continue;
 
       const txType = raw.type === 'income' || raw.type === 'transfer' ? raw.type : 'expense';
       const dateInfo = resolveDateFromGemini(req.referenceIso, raw.dateOffsetDays ?? 0, raw.explicitDate);
-      const cat = findCategoryByName(raw.categoryName, txType, req.categories);
-      const walletId = findWalletByName(raw.walletName, req.wallets, true);
-      const toWalletId = txType === 'transfer' ? findWalletByName(raw.toWalletName, req.wallets, false) : null;
+      const contextText = `${raw.note ?? ''} ${rawItems.length === 1 ? transcriptText : ''}`.trim();
+      const cat = resolveDynamicCategory(raw.categoryName, contextText, txType, req.categories);
+      const { walletId, toWalletId } = resolveDynamicWallets(raw, contextText, txType, req.wallets);
 
       items.push({
         type: txType,
@@ -264,7 +289,7 @@ export class VoiceAiService {
     }
 
     return {
-      transcript: (parsed.transcript ?? req.text ?? '').trim(),
+      transcript: transcriptText,
       engine: 'gemini',
       model: this.model,
       items,

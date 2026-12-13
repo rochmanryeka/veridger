@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  AlertTriangle,
   CheckCircle2,
   Copy,
   HandCoins,
@@ -40,6 +41,13 @@ import { BottomSheet } from '../../components/BottomSheet';
 import { DomainIcon, walletTypeIconName, walletTypeLabel } from '../../components/DomainIcon';
 
 type PlanSection = 'wallets' | 'budgets' | 'savings' | 'debts';
+
+interface PendingDeleteTarget {
+  kind: 'wallet' | 'budget' | 'goal' | 'debt';
+  id: string;
+  title: string;
+  description: string;
+}
 
 export function PlansScreen() {
   const { activeMonth, hideBalances, showToast } = useApp();
@@ -93,6 +101,35 @@ export function PlansScreen() {
   const [debtModalOpen, setDebtModalOpen] = useState(false);
   const [dType, setDType] = useState<Debt['type']>('payable');
   const [dPerson, setDPerson] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<PendingDeleteTarget | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete || deleting) return;
+    setDeleting(true);
+    try {
+      switch (pendingDelete.kind) {
+        case 'wallet':
+          await deleteWallet(pendingDelete.id);
+          setWalletModal({ open: false, editing: null });
+          break;
+        case 'budget':
+          await deleteBudget(pendingDelete.id);
+          break;
+        case 'goal':
+          await deleteSavingsGoal(pendingDelete.id);
+          break;
+        case 'debt':
+          await deleteDebt(pendingDelete.id);
+          break;
+      }
+      triggerHaptic('light');
+      showToast({ message: `${pendingDelete.title} telah dihapus.`, tone: 'default' });
+      setPendingDelete(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
   const [dAmount, setDAmount] = useState(0);
   const [dDueDate, setDDueDate] = useState('');
   const [dNote, setDNote] = useState('');
@@ -370,7 +407,14 @@ export function PlansScreen() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => void deleteBudget(b.id)}
+                        onClick={() =>
+                          setPendingDelete({
+                            kind: 'budget',
+                            id: b.id,
+                            title: `Anggaran ${cat?.name ?? 'Kategori'}`,
+                            description: `Batas anggaran ${formatIdr(b.limitAmount)} untuk ${formatMonthLabelId(activeMonth)} akan dihapus dari perencanaan.`,
+                          })
+                        }
                         aria-label="Hapus anggaran"
                         style={{ color: 'var(--v-ink-muted)' }}
                       >
@@ -447,7 +491,14 @@ export function PlansScreen() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void deleteSavingsGoal(goal.id)}
+                        onClick={() =>
+                          setPendingDelete({
+                            kind: 'goal',
+                            id: goal.id,
+                            title: `Target "${goal.name}"`,
+                            description: `Target tabungan sebesar ${formatIdr(goal.targetAmount)} (terkumpul ${formatIdr(goal.currentAmount)}) akan dihapus.`,
+                          })
+                        }
                         aria-label="Hapus target"
                         className="p-1"
                         style={{ color: 'var(--v-ink-muted)' }}
@@ -540,7 +591,14 @@ export function PlansScreen() {
                       )}
                       <button
                         type="button"
-                        onClick={() => void deleteDebt(debt.id)}
+                        onClick={() =>
+                          setPendingDelete({
+                            kind: 'debt',
+                            id: debt.id,
+                            title: `${debt.type === 'payable' ? 'Utang' : 'Piutang'} · ${debt.personName}`,
+                            description: `Catatan sebesar ${formatIdr(debt.totalAmount)} akan dihapus dari daftar utang/piutang.`,
+                          })
+                        }
                         aria-label="Hapus catatan"
                         className="p-1"
                         style={{ color: 'var(--v-ink-muted)' }}
@@ -615,10 +673,15 @@ export function PlansScreen() {
             {walletModal.editing && wallets.length > 1 && (
               <button
                 type="button"
-                onClick={async () => {
-                  await deleteWallet(walletModal.editing!.id);
-                  setWalletModal({ open: false, editing: null });
-                }}
+                onClick={() =>
+                  setPendingDelete({
+                    kind: 'wallet',
+                    id: walletModal.editing!.id,
+                    title: `Dompet "${walletModal.editing!.name}"`,
+                    description:
+                      'Dompet ini akan dihapus dari daftar perencanaan. Pastikan transaksi terkait sudah sesuai sebelum menghapus.',
+                  })
+                }
                 className="h-11 rounded-xl px-4 text-[12.5px] font-semibold"
                 style={{ backgroundColor: 'var(--v-expense-soft)', color: 'var(--v-expense)' }}
               >
@@ -820,6 +883,66 @@ export function PlansScreen() {
             Simpan Pembayaran
           </button>
         </form>
+      </BottomSheet>
+
+      {/* Delete Confirmation Approval Sheet */}
+      <BottomSheet
+        open={Boolean(pendingDelete)}
+        onClose={() => {
+          if (!deleting) setPendingDelete(null);
+        }}
+        title="Konfirmasi Hapus"
+        subtitle="Pastikan data yang dipilih memang ingin dihapus"
+      >
+        {pendingDelete && (
+          <div className="space-y-4">
+            <div
+              className="flex items-start gap-3 rounded-2xl border p-3.5"
+              style={{
+                backgroundColor: 'var(--v-expense-soft)',
+                borderColor: 'var(--v-expense)',
+              }}
+            >
+              <AlertTriangle size={18} className="mt-0.5 shrink-0" style={{ color: 'var(--v-expense)' }} />
+              <div className="min-w-0">
+                <div className="text-[13.5px] font-bold" style={{ color: 'var(--v-ink-primary)' }}>
+                  Hapus {pendingDelete.title}?
+                </div>
+                <p className="mt-1 text-[12px] leading-relaxed" style={{ color: 'var(--v-ink-secondary)' }}>
+                  {pendingDelete.description}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setPendingDelete(null)}
+                className="h-11 flex-1 rounded-xl border text-[13px] font-semibold disabled:opacity-50"
+                style={{
+                  backgroundColor: 'var(--v-surface-1)',
+                  borderColor: 'var(--v-hairline-strong)',
+                  color: 'var(--v-ink-primary)',
+                }}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleConfirmDelete()}
+                className="h-11 flex-1 rounded-xl text-[13px] font-semibold disabled:opacity-60"
+                style={{
+                  backgroundColor: 'var(--v-expense)',
+                  color: '#FFFFFF',
+                }}
+              >
+                {deleting ? 'Menghapus...' : 'Ya, Hapus'}
+              </button>
+            </div>
+          </div>
+        )}
       </BottomSheet>
     </div>
   );
