@@ -25,7 +25,6 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
     syncSnapshot,
     openSyncSheet,
     openSettingsSheet,
-    openNewTransaction,
     openVoiceSheet,
     session,
     toast,
@@ -209,15 +208,16 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
               onClick={() => handleTab('transactions')}
             />
 
-            {/* Primary Circular Emerald Quick-Add CTA */}
+            {/* Primary Circular Emerald Quick-Add CTA (defaults to Voice AI Mic) */}
             <div className="flex justify-center">
               <button
                 type="button"
                 onClick={() => {
                   triggerHaptic('light');
-                  openNewTransaction();
+                  openVoiceSheet();
                 }}
-                aria-label="Catat transaksi baru"
+                aria-label="Tambah transaksi via suara"
+                title="Tambah transaksi lewat Mic AI"
                 className="-mt-6 flex h-[52px] w-[52px] items-center justify-center rounded-full transition-transform active:scale-95"
                 style={{
                   background: 'var(--v-hero-gradient)',

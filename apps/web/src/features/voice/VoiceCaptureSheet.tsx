@@ -27,6 +27,7 @@ export function VoiceCaptureSheet() {
   const {
     voiceSheetOpen,
     closeVoiceSheet,
+    openNewTransaction,
     voiceAutoRecord,
     setVoiceAutoRecord,
     capabilities,
@@ -218,6 +219,24 @@ export function VoiceCaptureSheet() {
         capabilities.geminiConfigured
           ? `Terhubung ke Gemini Free Tier (${capabilities.geminiModel})`
           : 'Siap pakai · Parser Indonesia Lokal (isi GEMINI_API_KEY untuk audio AI)'
+      }
+      headerRight={
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic('light');
+            closeVoiceSheet();
+            openNewTransaction();
+          }}
+          className="rounded-full border px-2.5 py-1 text-[11.5px] font-semibold transition-colors"
+          style={{
+            backgroundColor: 'var(--v-surface-2)',
+            borderColor: 'var(--v-hairline)',
+            color: 'var(--v-ink-secondary)',
+          }}
+        >
+          Manual
+        </button>
       }
     >
       <div className="space-y-4">
