@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: veridger-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: veridger
+      POSTGRES_PASSWORD: veridger_dev_password
+      POSTGRES_DB: veridger
+    volumes:
+      - veridger_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U veridger -d veridger"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  veridger_pgdata:

@@ -1,0 +1,242 @@
+import crypto from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { createApp } from './app.js';
+import { loadConfig } from './config.js';
+import { MemoryApiStore } from './db/store.js';
+
+describe('@veridger/api HTTP integration', () => {
+  const config = loadConfig({
+    NODE_ENV: 'test',
+    JWT_SECRET: 'test-secret-veridger-at-least-32-characters-long',
+    ENABLE_DEV_AUTH: 'true',
+    GEMINI_MODEL: 'gemini-3.5-flash-lite',
+  });
+
+  it('handles dev auth, token refresh, idempotent sync push, LWW conflict, and delta pull', async () => {
+    const store = new MemoryApiStore();
+    const app = createApp({ store, config });
+
+    // 1. Health check
+    const healthRes = await app.request('/health');
+    expect(healthRes.status).toBe(200);
+    const healthJson = await healthRes.json();
+    expect(healthJson.status).toBe('ok');
+
+    // 2. Dev login
+    const loginRes = await app.request('/api/v1/auth/dev-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'user@veridger.app', name: 'Rochman', deviceId: 'device-a' }),
+    });
+    expect(loginRes.status).toBe(200);
+    const session = await loginRes.json();
+    expect(session.accessToken).toBeTruthy();
+    expect(session.refreshToken).toBeTruthy();
+
+    // 3. Refresh token rotation
+    const refreshRes = await app.request('/api/v1/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: session.refreshToken, deviceId: 'device-a' }),
+    });
+    expect(refreshRes.status).toBe(200);
+    const nextSession = await refreshRes.json();
+    expect(nextSession.refreshToken).not.toBe(session.refreshToken);
+
+    // Old refresh token is now revoked
+    const reuseRes = await app.request('/api/v1/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: session.refreshToken }),
+    });
+    expect(reuseRes.status).toBe(401);
+
+    // 4. Sync push (wallet + transaction)
+    const opWallet = crypto.randomUUID();
+    const opTx = crypto.randomUUID();
+    const walletId = crypto.randomUUID();
+    const txId = crypto.randomUUID();
+    const t1 = '2026-12-13T10:00:00.000Z';
+
+    const pushBody = {
+      deviceId: 'device-a',
+      operations: [
+        {
+          operationId: opWallet,
+          entityType: 'wallets',
+          entityId: walletId,
+          action: 'upsert',
+          clientTimestamp: t1,
+          payload: {
+            id: walletId,
+            name: 'Dompet Tunai',
+            type: 'cash',
+            initialBalance: 500000,
+            currency: 'IDR',
+            includeInTotal: true,
+            isArchived: false,
+            icon: 'wallet',
+            sortOrder: 0,
+            createdAt: t1,
+            updatedAt: t1,
+            deletedAt: null,
+          },
+        },
+        {
+          operationId: opTx,
+          entityType: 'transactions',
+          entityId: txId,
+          action: 'upsert',
+          clientTimestamp: t1,
+          payload: {
+            id: txId,
+            type: 'expense',
+            amount: 10000,
+            walletId,
+            toWalletId: null,
+            adminFee: 0,
+            categoryId: 'cat-exp-food',
+            note: 'Beli nasi padang',
+            occurredAt: t1,
+            source: 'voice',
+            createdAt: t1,
+            updatedAt: t1,
+            deletedAt: null,
+          },
+        },
+      ],
+    };
+
+    const pushRes = await app.request('/api/v1/sync/push', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${nextSession.accessToken}`,
+      },
+      body: JSON.stringify(pushBody),
+    });
+    expect(pushRes.status).toBe(200);
+    const pushJson = await pushRes.json();
+    expect(pushJson.results.every((r: { status: string }) => r.status === 'accepted')).toBe(true);
+
+    // 5. Idempotent replay of exact same operationIds
+    const replayRes = await app.request('/api/v1/sync/push', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${nextSession.accessToken}`,
+      },
+      body: JSON.stringify(pushBody),
+    });
+    const replayJson = await replayRes.json();
+    expect(replayJson.results.every((r: { status: string }) => r.status === 'duplicate')).toBe(true);
+
+    // 6. Stale update returns conflict (LWW)
+    const staleRes = await app.request('/api/v1/sync/push', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${nextSession.accessToken}`,
+      },
+      body: JSON.stringify({
+        deviceId: 'device-b',
+        operations: [
+          {
+            operationId: crypto.randomUUID(),
+            entityType: 'transactions',
+            entityId: txId,
+            action: 'upsert',
+            clientTimestamp: '2026-12-12T10:00:00.000Z',
+            payload: {
+              ...pushBody.operations[1].payload,
+              amount: 99999,
+              updatedAt: '2026-12-12T10:00:00.000Z',
+            },
+          },
+        ],
+      }),
+    });
+    const staleJson = await staleRes.json();
+    expect(staleJson.results[0].status).toBe('conflict');
+
+    // 7. Delta pull from cursor 0
+    const pullRes = await app.request('/api/v1/sync/pull?cursor=0', {
+      headers: { Authorization: `Bearer ${nextSession.accessToken}` },
+    });
+    expect(pullRes.status).toBe(200);
+    const pullJson = await pullRes.json();
+    expect(pullJson.changes.wallets).toHaveLength(1);
+    expect(pullJson.changes.transactions).toHaveLength(1);
+    expect(pullJson.changes.transactions[0].amount).toBe(10000);
+    expect(pullJson.nextCursor).toBeGreaterThan(0);
+  });
+
+  it('parses voice via mocked Gemini Interactions runner and falls back locally when no key', async () => {
+    const store = new MemoryApiStore();
+    const mockedApp = createApp({
+      store,
+      config,
+      geminiRunner: async ({ model }) => {
+        expect(model).toBe('gemini-3.5-flash-lite');
+        return JSON.stringify({
+          transcript: 'hari ini beli nasi padang 10rb dan kemarin beli mie ayam 24rb',
+          items: [
+            {
+              type: 'expense',
+              amount: 10000,
+              dateOffsetDays: 0,
+              categoryName: 'Makan & Minum',
+              note: 'Beli nasi padang',
+              confidence: 0.96,
+            },
+            {
+              type: 'expense',
+              amount: 24000,
+              dateOffsetDays: -1,
+              categoryName: 'Makan & Minum',
+              note: 'Beli mie ayam',
+              confidence: 0.94,
+            },
+          ],
+        });
+      },
+    });
+
+    const aiRes = await mockedApp.request('/api/v1/ai/parse-voice', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        audioBase64: Buffer.from('fake-audio').toString('base64'),
+        mimeType: 'audio/webm',
+        referenceIso: '2026-12-13T13:00:00+07:00',
+        wallets: [{ id: 'w-1', name: 'Dompet Tunai', type: 'cash' }],
+        categories: [{ id: 'cat-exp-food', name: 'Makan & Minum', type: 'expense' }],
+      }),
+    });
+    expect(aiRes.status).toBe(200);
+    const aiJson = await aiRes.json();
+    expect(aiJson.engine).toBe('gemini');
+    expect(aiJson.model).toBe('gemini-3.5-flash-lite');
+    expect(aiJson.items).toHaveLength(2);
+    expect(aiJson.items[0].amount).toBe(10000);
+    expect(aiJson.items[1].amount).toBe(24000);
+    expect(aiJson.items[1].dateLabel).toBe('Kemarin');
+
+    // Local fallback when no Gemini key configured
+    const fallbackApp = createApp({ store, config });
+    const fbRes = await fallbackApp.request('/api/v1/ai/parse-voice', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: 'kemarin beli mie ayam 24rb',
+        referenceIso: '2026-12-13T13:00:00+07:00',
+        wallets: [{ id: 'w-1', name: 'Dompet Tunai', type: 'cash' }],
+        categories: [{ id: 'cat-exp-food', name: 'Makan & Minum', type: 'expense' }],
+      }),
+    });
+    expect(fbRes.status).toBe(200);
+    const fbJson = await fbRes.json();
+    expect(fbJson.engine).toBe('local');
+    expect(fbJson.items[0].amount).toBe(24000);
+  });
+});

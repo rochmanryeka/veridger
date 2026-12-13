@@ -1,0 +1,18 @@
+{
+  "name": "veridger-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:web": "npm --workspace=@veridger/web run dev",
+    "dev:api": "npm --workspace=@veridger/api run dev",
+    "build": "npm --workspace=@veridger/shared run build && npm --workspace=@veridger/api run build && npm --workspace=@veridger/web run build",
+    "typecheck": "npm --workspace=@veridger/shared run typecheck && npm --workspace=@veridger/api run typecheck && npm --workspace=@veridger/web run typecheck",
+    "test": "npm --workspace=@veridger/shared run test && npm --workspace=@veridger/api run test && npm --workspace=@veridger/web run test",
+    "db:migrate": "npm --workspace=@veridger/api run db:migrate"
+  }
+}

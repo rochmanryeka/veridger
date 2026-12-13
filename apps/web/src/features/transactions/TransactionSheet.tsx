@@ -1,0 +1,378 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Mic, Trash2 } from 'lucide-react';
+import { toLocalDateKey, type Transaction } from '@veridger/shared';
+import { db } from '../../db/database';
+import { deleteTransaction, saveTransaction } from '../../db/repository';
+import { triggerHaptic } from '../../platform/runtime';
+import { useApp } from '../../store/AppContext';
+import { AmountInput } from '../../components/AmountInput';
+import { BottomSheet } from '../../components/BottomSheet';
+import { DomainIcon } from '../../components/DomainIcon';
+
+function toLocalDateTimeInputValue(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function TransactionSheet() {
+  const { txSheet, closeTxSheet, openVoiceSheet, showToast } = useApp();
+
+  const wallets = useLiveQuery(() => db.wallets.filter((w) => !w.deletedAt && !w.isArchived).sortBy('sortOrder'), []) ?? [];
+  const categories = useLiveQuery(() => db.categories.filter((c) => !c.deletedAt).toArray(), []) ?? [];
+
+  const [type, setType] = useState<Transaction['type']>('expense');
+  const [amount, setAmount] = useState(0);
+  const [walletId, setWalletId] = useState('');
+  const [toWalletId, setToWalletId] = useState('');
+  const [adminFee, setAdminFee] = useState(0);
+  const [categoryId, setCategoryId] = useState('');
+  const [occurredAtLocal, setOccurredAtLocal] = useState('');
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const filteredCategories = useMemo(() => {
+    const priorityIds = ['cat-exp-food', 'cat-exp-transport', 'cat-exp-shopping', 'cat-inc-salary', 'cat-inc-business'];
+    return categories
+      .filter((c) => (type === 'income' ? c.type === 'income' : c.type === 'expense'))
+      .sort((a, b) => {
+        const pa = priorityIds.indexOf(a.id);
+        const pb = priorityIds.indexOf(b.id);
+        if (pa !== -1 || pb !== -1) {
+          return (pa === -1 ? 99 : pa) - (pb === -1 ? 99 : pb);
+        }
+        return a.name.localeCompare(b.name, 'id');
+      });
+  }, [categories, type]);
+
+  useEffect(() => {
+    if (!txSheet.open) return;
+    if (txSheet.editing) {
+      const tx = txSheet.editing;
+      setType(tx.type);
+      setAmount(tx.amount);
+      setWalletId(tx.walletId);
+      setToWalletId(tx.toWalletId ?? '');
+      setAdminFee(tx.adminFee ?? 0);
+      setCategoryId(tx.categoryId ?? '');
+      setOccurredAtLocal(toLocalDateTimeInputValue(tx.occurredAt));
+      setNote(tx.note);
+    } else {
+      const nextType = txSheet.presetType ?? 'expense';
+      setType(nextType);
+      setAmount(0);
+      setWalletId(wallets[0]?.id ?? '');
+      setToWalletId(wallets[1]?.id ?? wallets[0]?.id ?? '');
+      setAdminFee(0);
+      const firstCat = categories.find((c) => c.type === (nextType === 'income' ? 'income' : 'expense'));
+      setCategoryId(firstCat?.id ?? '');
+      if (txSheet.presetDateKey) {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        setOccurredAtLocal(`${txSheet.presetDateKey}T${hh}:${mm}`);
+      } else {
+        setOccurredAtLocal(toLocalDateTimeInputValue(new Date().toISOString()));
+      }
+      setNote('');
+    }
+  }, [txSheet.open, txSheet.editing, txSheet.presetDateKey, txSheet.presetType, wallets.length, categories.length]);
+
+  useEffect(() => {
+    if (type !== 'transfer' && filteredCategories.length > 0) {
+      const valid = filteredCategories.some((c) => c.id === categoryId);
+      if (!valid) setCategoryId(filteredCategories[0].id);
+    }
+  }, [type, filteredCategories, categoryId]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (amount <= 0) {
+      showToast({ message: 'Masukkan nominal lebih dari Rp 0.', tone: 'error' });
+      return;
+    }
+    if (!walletId) {
+      showToast({ message: 'Pilih dompet terlebih dahulu.', tone: 'error' });
+      return;
+    }
+    if (type === 'transfer' && (!toWalletId || toWalletId === walletId)) {
+      showToast({ message: 'Dompet tujuan transfer harus berbeda dari dompet asal.', tone: 'error' });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const iso = occurredAtLocal ? new Date(occurredAtLocal).toISOString() : new Date().toISOString();
+      await saveTransaction({
+        id: txSheet.editing?.id,
+        type,
+        amount,
+        walletId,
+        toWalletId: type === 'transfer' ? toWalletId : null,
+        adminFee: type === 'transfer' ? adminFee : 0,
+        categoryId: type === 'transfer' ? null : categoryId || null,
+        note,
+        occurredAt: iso,
+        source: txSheet.editing?.source ?? 'manual',
+      });
+      triggerHaptic('success');
+      showToast({
+        message: txSheet.editing ? 'Transaksi diperbarui & masuk antrean sync.' : 'Transaksi tercatat & masuk antrean sync.',
+        tone: 'success',
+      });
+      closeTxSheet();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!txSheet.editing) return;
+    await deleteTransaction(txSheet.editing.id);
+    triggerHaptic('light');
+    showToast({ message: 'Transaksi dihapus.', tone: 'default' });
+    closeTxSheet();
+  };
+
+  const todayKey = toLocalDateKey(new Date());
+
+  return (
+    <BottomSheet
+      open={txSheet.open}
+      onClose={closeTxSheet}
+      title={txSheet.editing ? 'Edit Transaksi' : 'Catat Transaksi'}
+      subtitle={txSheet.editing ? 'Perubahan otomatis masuk antrean sinkronisasi' : undefined}
+      headerRight={
+        !txSheet.editing ? (
+          <button
+            type="button"
+            onClick={() => {
+              closeTxSheet();
+              openVoiceSheet();
+            }}
+            className="inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[11.5px] font-semibold"
+            style={{
+              backgroundColor: 'var(--v-accent-soft)',
+              borderColor: 'var(--v-accent-border)',
+              color: 'var(--v-accent)',
+            }}
+          >
+            <Mic size={13} />
+            <span>Suara AI</span>
+          </button>
+        ) : undefined
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Segmented Transaction Type */}
+        <div
+          className="grid grid-cols-3 gap-1 rounded-xl p-1"
+          style={{ backgroundColor: 'var(--v-surface-2)' }}
+        >
+          {(
+            [
+              { id: 'expense', label: 'Pengeluaran' },
+              { id: 'income', label: 'Pemasukan' },
+              { id: 'transfer', label: 'Transfer' },
+            ] as const
+          ).map((item) => {
+            const active = type === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setType(item.id)}
+                className="rounded-lg py-2 text-[12px] font-semibold transition-all"
+                style={{
+                  backgroundColor: active ? 'var(--v-surface-1)' : 'transparent',
+                  color: active
+                    ? item.id === 'expense'
+                      ? 'var(--v-expense)'
+                      : item.id === 'income'
+                        ? 'var(--v-income)'
+                        : 'var(--v-ink-primary)'
+                    : 'var(--v-ink-muted)',
+                  boxShadow: active ? '0 1px 3px rgba(0,0,0,0.08)' : undefined,
+                }}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Amount */}
+        <AmountInput value={amount} onChange={setAmount} autoFocus={!txSheet.editing} />
+
+        {/* Wallets */}
+        <div className={type === 'transfer' ? 'grid grid-cols-2 gap-2.5' : ''}>
+          <div>
+            <label className="mb-1.5 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
+              {type === 'transfer' ? 'Dari Dompet' : 'Dompet / Rekening'}
+            </label>
+            <select
+              value={walletId}
+              onChange={(e) => setWalletId(e.target.value)}
+              className="w-full rounded-xl border px-3 py-2.5 text-[13px] font-medium outline-none"
+              style={{
+                backgroundColor: 'var(--v-surface-2)',
+                borderColor: 'var(--v-hairline-strong)',
+                color: 'var(--v-ink-primary)',
+              }}
+            >
+              {wallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {type === 'transfer' && (
+            <div>
+              <label className="mb-1.5 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
+                Ke Dompet
+              </label>
+              <select
+                value={toWalletId}
+                onChange={(e) => setToWalletId(e.target.value)}
+                className="w-full rounded-xl border px-3 py-2.5 text-[13px] font-medium outline-none"
+                style={{
+                  backgroundColor: 'var(--v-surface-2)',
+                  borderColor: 'var(--v-hairline-strong)',
+                  color: 'var(--v-ink-primary)',
+                }}
+              >
+                {wallets.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
+        {type === 'transfer' && (
+          <AmountInput
+            label="Biaya Admin (Opsional)"
+            value={adminFee}
+            onChange={setAdminFee}
+            quickChips={[2500, 6500]}
+          />
+        )}
+
+        {/* Categories */}
+        {type !== 'transfer' && (
+          <div>
+            <label className="mb-1.5 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
+              Kategori
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              {filteredCategories.map((cat) => {
+                const selected = cat.id === categoryId;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategoryId(cat.id)}
+                    className="flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[12px] font-medium transition-colors"
+                    style={{
+                      backgroundColor: selected ? 'var(--v-accent-soft)' : 'var(--v-surface-1)',
+                      borderColor: selected ? 'var(--v-accent-border)' : 'var(--v-hairline)',
+                      color: selected ? 'var(--v-accent)' : 'var(--v-ink-primary)',
+                    }}
+                  >
+                    <DomainIcon name={cat.icon} size={14} />
+                    <span className="truncate">{cat.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Date & Note */}
+        <div className="grid grid-cols-1 gap-3">
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
+                Tanggal & Waktu
+              </label>
+              <button
+                type="button"
+                onClick={() => setOccurredAtLocal(`${todayKey}T${toLocalDateTimeInputValue(new Date().toISOString()).slice(11)}`)}
+                className="text-[11px] font-semibold"
+                style={{ color: 'var(--v-accent)' }}
+              >
+                Sekarang
+              </button>
+            </div>
+            <input
+              type="datetime-local"
+              value={occurredAtLocal}
+              onChange={(e) => setOccurredAtLocal(e.target.value)}
+              className="font-mono-num w-full rounded-xl border px-3 py-2.5 text-[13px] outline-none"
+              style={{
+                backgroundColor: 'var(--v-surface-2)',
+                borderColor: 'var(--v-hairline-strong)',
+                color: 'var(--v-ink-primary)',
+              }}
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
+              Catatan
+            </label>
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Mis. Makan siang nasi padang, isi bensin..."
+              maxLength={240}
+              className="w-full rounded-xl border px-3.5 py-2.5 text-[13px] outline-none"
+              style={{
+                backgroundColor: 'var(--v-surface-2)',
+                borderColor: 'var(--v-hairline-strong)',
+                color: 'var(--v-ink-primary)',
+              }}
+            />
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center gap-2 pt-1">
+          {txSheet.editing && (
+            <button
+              type="button"
+              onClick={handleDelete}
+              className="flex h-11 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-[12.5px] font-semibold"
+              style={{
+                borderColor: 'var(--v-expense-soft)',
+                backgroundColor: 'var(--v-expense-soft)',
+                color: 'var(--v-expense)',
+              }}
+            >
+              <Trash2 size={15} />
+              <span>Hapus</span>
+            </button>
+          )}
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="h-11 flex-1 rounded-xl text-[13.5px] font-semibold transition-opacity disabled:opacity-60"
+            style={{
+              backgroundColor: 'var(--v-accent)',
+              color: 'var(--v-accent-ink)',
+            }}
+          >
+            {saving ? 'Menyimpan...' : txSheet.editing ? 'Simpan Perubahan' : 'Simpan Transaksi'}
+          </button>
+        </div>
+      </form>
+    </BottomSheet>
+  );
+}
