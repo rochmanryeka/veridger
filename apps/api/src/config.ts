@@ -15,7 +15,11 @@ export interface ApiConfig {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
-  const nodeEnv = env.NODE_ENV ?? (env.CONTEXT === 'production' ? 'production' : 'development');
+  const isProdRuntime =
+    env.NODE_ENV === 'production' ||
+    env.CONTEXT === 'production' ||
+    Boolean(env.AWS_LAMBDA_FUNCTION_NAME);
+  const nodeEnv = env.NODE_ENV ?? (isProdRuntime ? 'production' : 'development');
   const defaultOrigins = [
     'http://localhost:5173',
     'http://127.0.0.1:5173',
@@ -37,7 +41,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     googleClientId: env.GOOGLE_CLIENT_ID ?? '',
     googleClientSecret: env.GOOGLE_CLIENT_SECRET ?? '',
     googleRedirectUri: env.GOOGLE_REDIRECT_URI ?? defaultRedirect,
-    enableDevAuth: nodeEnv !== 'production' && (env.ENABLE_DEV_AUTH ?? 'true') === 'true',
+    enableDevAuth: isProdRuntime ? env.ENABLE_DEV_AUTH === 'true' : (env.ENABLE_DEV_AUTH ?? 'true') === 'true',
     geminiApiKey: env.GEMINI_API_KEY ?? '',
     geminiModel: env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
   };
