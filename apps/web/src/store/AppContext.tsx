@@ -117,7 +117,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [hideBalances, setHideBalances] = useState<boolean>(() => readPref('veridger_hide_balances', false));
   const [voiceAutoRecord, setVoiceAutoRecordState] = useState<boolean>(() => readPref('veridger_voice_auto', true));
   const [activeTab, setActiveTab] = useState<AppTab>('home');
-  const [txViewMode, setTxViewMode] = useState<TransactionsViewMode>('list');
+  const [txViewMode, setTxViewMode] = useState<TransactionsViewMode>('calendar');
   const [activeMonth, setActiveMonth] = useState<string>(() => getMonthKey(new Date()));
 
   const [session, setSessionState] = useState<StoredAuthSession | null>(() => loadStoredSession());

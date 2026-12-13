@@ -40,7 +40,7 @@ export function BottomSheet({
       aria-label={title}
     >
       <div
-        className="animate-sheet-up flex max-h-[92dvh] w-full max-w-[430px] flex-col rounded-t-2xl border-t border-x"
+        className="animate-sheet-up flex max-h-[92dvh] w-full max-w-[430px] flex-col rounded-t-[28px] border-t border-x"
         style={{
           backgroundColor: 'var(--v-surface-1)',
           borderColor: 'var(--v-hairline-strong)',
@@ -59,7 +59,7 @@ export function BottomSheet({
           style={{ borderColor: 'var(--v-hairline)' }}
         >
           <div className="min-w-0">
-            <h2 className="truncate text-[15px] font-semibold tracking-tight" style={{ color: 'var(--v-ink-primary)' }}>
+            <h2 className="font-display truncate text-[16.5px] font-extrabold tracking-tight" style={{ color: 'var(--v-ink-primary)' }}>
               {title}
             </h2>
             {subtitle && (
@@ -74,7 +74,7 @@ export function BottomSheet({
               type="button"
               onClick={onClose}
               aria-label="Tutup"
-              className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:opacity-80"
+              className="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:opacity-80"
               style={{ backgroundColor: 'var(--v-surface-2)', color: 'var(--v-ink-secondary)' }}
             >
               <X size={16} strokeWidth={1.75} />

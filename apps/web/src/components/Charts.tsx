@@ -8,30 +8,28 @@ export interface MonthlyCashflowPoint {
 }
 
 export function CashflowBarChart({ data, hideBalances }: { data: MonthlyCashflowPoint[]; hideBalances: boolean }) {
-  const maxVal = Math.max(
-    1,
-    ...data.flatMap((d) => [d.income, d.expense]),
-  );
+  const rawMax = Math.max(0, ...data.flatMap((d) => [d.income, d.expense]));
+  const maxVal = Math.max(1, rawMax);
 
   return (
     <div className="w-full">
       <div className="mb-3 flex items-center justify-between text-[11px]" style={{ color: 'var(--v-ink-secondary)' }}>
         <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: 'var(--v-income)' }} />
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: 'var(--v-income)' }} />
             Pemasukan
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: 'var(--v-expense)' }} />
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: 'var(--v-expense)' }} />
             Pengeluaran
           </span>
         </div>
         <span className="font-mono-num" style={{ color: 'var(--v-ink-muted)' }}>
-          Maks {hideBalances ? '•••' : formatCompactIdr(maxVal)}
+          Maks {hideBalances ? '•••' : rawMax === 0 ? 'Rp 0' : formatCompactIdr(rawMax)}
         </span>
       </div>
 
-      <svg viewBox="0 0 360 148" className="h-[148px] w-full overflow-visible" role="img" aria-label="Grafik arus kas 6 bulan">
+      <svg viewBox="0 0 360 152" className="h-[152px] w-full overflow-visible" role="img" aria-label="Grafik arus kas 6 bulan">
         {/* Horizontal hairlines */}
         {[0, 0.5, 1].map((ratio, idx) => {
           const y = 12 + (1 - ratio) * 106;
@@ -43,7 +41,7 @@ export function CashflowBarChart({ data, hideBalances }: { data: MonthlyCashflow
               y1={y}
               y2={y}
               stroke="var(--v-hairline)"
-              strokeDasharray={ratio === 0 ? undefined : '2 3'}
+              strokeDasharray={ratio === 0 ? undefined : '3 4'}
               strokeWidth="1"
             />
           );
@@ -53,35 +51,36 @@ export function CashflowBarChart({ data, hideBalances }: { data: MonthlyCashflow
           const slotW = 360 / Math.max(1, data.length);
           const cx = idx * slotW + slotW / 2;
           const barW = 14;
-          const incH = Math.max(item.income > 0 ? 3 : 0, (item.income / maxVal) * 104);
-          const expH = Math.max(item.expense > 0 ? 3 : 0, (item.expense / maxVal) * 104);
+          const incH = Math.max(item.income > 0 ? 6 : 0, (item.income / maxVal) * 102);
+          const expH = Math.max(item.expense > 0 ? 6 : 0, (item.expense / maxVal) * 102);
           const baseY = 118;
 
           return (
             <g key={item.monthKey}>
               <rect
-                x={cx - barW - 2}
+                x={cx - barW - 2.5}
                 y={baseY - incH}
                 width={barW}
                 height={incH}
-                rx="3"
+                rx="6"
                 fill="var(--v-income)"
                 opacity="0.92"
               />
               <rect
-                x={cx + 2}
+                x={cx + 2.5}
                 y={baseY - expH}
                 width={barW}
                 height={expH}
-                rx="3"
+                rx="6"
                 fill="var(--v-expense)"
-                opacity="0.86"
+                opacity="0.82"
               />
               <text
                 x={cx}
-                y="138"
+                y="140"
                 textAnchor="middle"
-                fontSize="10.5"
+                fontSize="11"
+                fontWeight="600"
                 fill="var(--v-ink-muted)"
                 fontFamily="Plus Jakarta Sans, sans-serif"
               >
@@ -141,7 +140,7 @@ export function DailyExpenseSparkline({
       <svg viewBox={`0 0 ${width} ${height}`} className="h-[92px] w-full overflow-visible" role="img" aria-label="Tren pengeluaran harian">
         <defs>
           <linearGradient id="veridgerSparkFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--v-accent)" stopOpacity="0.22" />
+            <stop offset="0%" stopColor="var(--v-accent)" stopOpacity="0.24" />
             <stop offset="100%" stopColor="var(--v-accent)" stopOpacity="0.01" />
           </linearGradient>
         </defs>
@@ -152,7 +151,7 @@ export function DailyExpenseSparkline({
             d={linePath}
             fill="none"
             stroke="var(--v-accent)"
-            strokeWidth="2"
+            strokeWidth="2.4"
             strokeLinejoin="round"
             strokeLinecap="round"
           />

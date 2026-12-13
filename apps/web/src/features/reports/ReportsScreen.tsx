@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, PiggyBank, Wallet } from 'lucide-react';
 import {
   formatIdr,
   formatMonthLabelId,
@@ -89,127 +89,130 @@ export function ReportsScreen() {
   const mask = (n: number, signed = false) => (hideBalances ? 'Rp ••••' : formatIdr(n, { signed }));
 
   return (
-    <div className="space-y-4 px-4 pt-3 pb-6">
+    <div className="space-y-4 px-4 pt-2 pb-6">
       {/* Header & Month Selector */}
       <div className="flex items-center justify-between">
-        <h1 className="text-[17px] font-bold tracking-tight" style={{ color: 'var(--v-ink-primary)' }}>
-          Laporan Keuangan
+        <h1 className="font-display text-[19px] font-extrabold tracking-tight" style={{ color: 'var(--v-ink-primary)' }}>
+          Laporan
         </h1>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setActiveMonth(shiftMonthKey(activeMonth, -1))}
             aria-label="Bulan sebelumnya"
-            className="flex h-7 w-7 items-center justify-center rounded-lg border"
-            style={{
-              backgroundColor: 'var(--v-surface-1)',
-              borderColor: 'var(--v-hairline)',
-              color: 'var(--v-ink-secondary)',
-            }}
+            className="v-card flex h-8 w-8 items-center justify-center rounded-full"
+            style={{ color: 'var(--v-ink-secondary)' }}
           >
             <ChevronLeft size={15} />
           </button>
-          <span className="min-w-[116px] text-center text-[12.5px] font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
+          <span className="font-display min-w-[116px] text-center text-[13px] font-extrabold" style={{ color: 'var(--v-ink-primary)' }}>
             {formatMonthLabelId(activeMonth)}
           </span>
           <button
             type="button"
             onClick={() => setActiveMonth(shiftMonthKey(activeMonth, 1))}
             aria-label="Bulan berikutnya"
-            className="flex h-7 w-7 items-center justify-center rounded-lg border"
-            style={{
-              backgroundColor: 'var(--v-surface-1)',
-              borderColor: 'var(--v-hairline)',
-              color: 'var(--v-ink-secondary)',
-            }}
+            className="v-card flex h-8 w-8 items-center justify-center rounded-full"
+            style={{ color: 'var(--v-ink-secondary)' }}
           >
             <ChevronRight size={15} />
           </button>
         </div>
       </div>
 
-      {/* 2x2 Summary KPI Strip */}
-      <div
-        className="grid grid-cols-2 divide-x divide-y overflow-hidden rounded-xl border"
-        style={{
-          backgroundColor: 'var(--v-surface-1)',
-          borderColor: 'var(--v-hairline)',
-        }}
-      >
-        <div className="p-3.5">
-          <div className="text-[11px] font-medium" style={{ color: 'var(--v-ink-muted)' }}>
-            Pemasukan
-          </div>
-          <div className="font-mono-num mt-1 truncate text-[15px] font-bold" style={{ color: 'var(--v-income)' }}>
-            {mask(monthSummary.income)}
-          </div>
-        </div>
-        <div className="p-3.5">
-          <div className="text-[11px] font-medium" style={{ color: 'var(--v-ink-muted)' }}>
-            Pengeluaran
-          </div>
-          <div className="font-mono-num mt-1 truncate text-[15px] font-bold" style={{ color: 'var(--v-expense)' }}>
-            {mask(monthSummary.expense)}
-          </div>
-        </div>
-        <div className="p-3.5">
-          <div className="text-[11px] font-medium" style={{ color: 'var(--v-ink-muted)' }}>
-            Arus Kas Bersih
-          </div>
-          <div
-            className="font-mono-num mt-1 truncate text-[15px] font-bold"
-            style={{ color: monthSummary.net >= 0 ? 'var(--v-income)' : 'var(--v-expense)' }}
-          >
-            {mask(monthSummary.net, true)}
-          </div>
-        </div>
-        <div className="p-3.5">
-          <div className="text-[11px] font-medium" style={{ color: 'var(--v-ink-muted)' }}>
-            Rasio Tabungan
-          </div>
-          <div className="font-mono-num mt-1 text-[15px] font-bold" style={{ color: 'var(--v-ink-primary)' }}>
-            {hideBalances ? '••%' : `${monthSummary.savingsRate}%`}
-          </div>
-        </div>
-      </div>
-
       {/* 6-Month Cashflow Chart */}
-      <section
-        className="rounded-xl border p-4"
-        style={{
-          backgroundColor: 'var(--v-surface-1)',
-          borderColor: 'var(--v-hairline)',
-        }}
-      >
-        <h2 className="mb-3 text-[13px] font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
+      <section className="v-card rounded-[22px] p-4">
+        <h2 className="font-display mb-3 text-[14.5px] font-extrabold" style={{ color: 'var(--v-ink-primary)' }}>
           Arus Kas 6 Bulan Terakhir
         </h2>
         <CashflowBarChart data={sixMonthData} hideBalances={hideBalances} />
       </section>
 
+      {/* 2x2 Summary KPI Soft Cards */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="v-card rounded-[20px] p-3.5">
+          <div className="flex items-center gap-2">
+            <span
+              className="flex h-7 w-7 items-center justify-center rounded-xl"
+              style={{ backgroundColor: 'var(--v-income-soft)', color: 'var(--v-income)' }}
+            >
+              <ArrowDownLeft size={14} strokeWidth={2.2} />
+            </span>
+            <span className="text-[11.5px] font-semibold" style={{ color: 'var(--v-ink-muted)' }}>
+              Pemasukan
+            </span>
+          </div>
+          <div className="font-mono-num mt-2 truncate text-[15px] font-bold" style={{ color: 'var(--v-income)' }}>
+            {mask(monthSummary.income)}
+          </div>
+        </div>
+
+        <div className="v-card rounded-[20px] p-3.5">
+          <div className="flex items-center gap-2">
+            <span
+              className="flex h-7 w-7 items-center justify-center rounded-xl"
+              style={{ backgroundColor: 'var(--v-expense-soft)', color: 'var(--v-expense)' }}
+            >
+              <ArrowUpRight size={14} strokeWidth={2.2} />
+            </span>
+            <span className="text-[11.5px] font-semibold" style={{ color: 'var(--v-ink-muted)' }}>
+              Pengeluaran
+            </span>
+          </div>
+          <div className="font-mono-num mt-2 truncate text-[15px] font-bold" style={{ color: 'var(--v-expense)' }}>
+            {mask(monthSummary.expense)}
+          </div>
+        </div>
+
+        <div className="v-card rounded-[20px] p-3.5">
+          <div className="flex items-center gap-2">
+            <span
+              className="flex h-7 w-7 items-center justify-center rounded-xl"
+              style={{ backgroundColor: 'var(--v-accent-soft)', color: 'var(--v-accent)' }}
+            >
+              <Wallet size={14} strokeWidth={2} />
+            </span>
+            <span className="text-[11.5px] font-semibold" style={{ color: 'var(--v-ink-muted)' }}>
+              Arus Kas Bersih
+            </span>
+          </div>
+          <div
+            className="font-mono-num mt-2 truncate text-[15px] font-bold"
+            style={{ color: monthSummary.net >= 0 ? 'var(--v-income)' : 'var(--v-expense)' }}
+          >
+            {mask(monthSummary.net, true)}
+          </div>
+        </div>
+
+        <div className="v-card rounded-[20px] p-3.5">
+          <div className="flex items-center gap-2">
+            <span
+              className="flex h-7 w-7 items-center justify-center rounded-xl"
+              style={{ backgroundColor: 'var(--v-accent-soft)', color: 'var(--v-accent)' }}
+            >
+              <PiggyBank size={14} strokeWidth={2} />
+            </span>
+            <span className="text-[11.5px] font-semibold" style={{ color: 'var(--v-ink-muted)' }}>
+              Rasio Tabungan
+            </span>
+          </div>
+          <div className="font-mono-num mt-2 text-[15px] font-bold" style={{ color: 'var(--v-ink-primary)' }}>
+            {hideBalances ? '••%' : `${monthSummary.savingsRate}%`}
+          </div>
+        </div>
+      </div>
+
       {/* Daily Expense Trend */}
-      <section
-        className="rounded-xl border p-4"
-        style={{
-          backgroundColor: 'var(--v-surface-1)',
-          borderColor: 'var(--v-hairline)',
-        }}
-      >
-        <h2 className="mb-2 text-[13px] font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
+      <section className="v-card rounded-[22px] p-4">
+        <h2 className="font-display mb-2 text-[14.5px] font-extrabold" style={{ color: 'var(--v-ink-primary)' }}>
           Tren Pengeluaran Harian
         </h2>
         <DailyExpenseSparkline data={dailyTrend} hideBalances={hideBalances} />
       </section>
 
       {/* Spending Breakdown by Category */}
-      <section
-        className="rounded-xl border p-4"
-        style={{
-          backgroundColor: 'var(--v-surface-1)',
-          borderColor: 'var(--v-hairline)',
-        }}
-      >
-        <h2 className="mb-3 text-[13px] font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
+      <section className="v-card rounded-[22px] p-4">
+        <h2 className="font-display mb-3 text-[14.5px] font-extrabold" style={{ color: 'var(--v-ink-primary)' }}>
           Komposisi Pengeluaran
         </h2>
 
@@ -218,40 +221,40 @@ export function ReportsScreen() {
             Belum ada pengeluaran di {formatMonthLabelId(activeMonth)}.
           </p>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             {monthSummary.breakdown.map((row, idx) => (
               <div key={row.catId}>
                 <div className="flex items-center justify-between gap-2 text-[12.5px]">
-                  <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <span
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl"
                       style={{
                         backgroundColor: idx === 0 ? 'var(--v-accent-soft)' : 'var(--v-surface-2)',
                         color: idx === 0 ? 'var(--v-accent)' : 'var(--v-ink-secondary)',
                       }}
                     >
-                      <DomainIcon name={row.category?.icon ?? 'tag'} size={13} />
+                      <DomainIcon name={row.category?.icon ?? 'tag'} size={14} />
                     </span>
-                    <span className="truncate font-medium" style={{ color: 'var(--v-ink-primary)' }}>
+                    <span className="truncate font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
                       {row.category?.name ?? 'Lainnya'}
                     </span>
                   </div>
                   <div className="font-mono-num shrink-0 text-right">
-                    <span className="font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
+                    <span className="font-bold" style={{ color: 'var(--v-ink-primary)' }}>
                       {mask(row.amount)}
                     </span>
-                    <span className="ml-1.5 text-[11px]" style={{ color: 'var(--v-ink-muted)' }}>
+                    <span className="ml-1.5 text-[11px] font-semibold" style={{ color: 'var(--v-ink-muted)' }}>
                       {row.pct}%
                     </span>
                   </div>
                 </div>
-                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--v-surface-2)' }}>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--v-surface-2)' }}>
                   <div
-                    className="h-full rounded-full"
+                    className="h-full rounded-full transition-all"
                     style={{
-                      width: `${Math.max(3, row.pct)}%`,
-                      backgroundColor: idx === 0 ? 'var(--v-accent)' : 'var(--v-ink-secondary)',
-                      opacity: idx === 0 ? 1 : 0.45,
+                      width: `${Math.max(4, row.pct)}%`,
+                      backgroundColor: idx === 0 ? 'var(--v-accent)' : 'var(--v-accent)',
+                      opacity: idx === 0 ? 1 : Math.max(0.32, 0.75 - idx * 0.12),
                     }}
                   />
                 </div>

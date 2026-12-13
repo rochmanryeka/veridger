@@ -81,12 +81,12 @@ export function TransactionsScreen() {
     <div className="pt-3 pb-4">
       {/* Top Segmented Toggle: Daftar | Kalender */}
       <div className="mb-3 flex items-center justify-between gap-2 px-4">
-        <h1 className="text-[17px] font-bold tracking-tight" style={{ color: 'var(--v-ink-primary)' }}>
+        <h1 className="font-display text-[19px] font-extrabold tracking-tight" style={{ color: 'var(--v-ink-primary)' }}>
           {txViewMode === 'calendar' ? 'Kalender Keuangan' : 'Riwayat Transaksi'}
         </h1>
 
         <div
-          className="inline-flex rounded-xl border p-0.5"
+          className="inline-flex rounded-full border p-0.5"
           style={{
             backgroundColor: 'var(--v-surface-2)',
             borderColor: 'var(--v-hairline)',
@@ -95,10 +95,11 @@ export function TransactionsScreen() {
           <button
             type="button"
             onClick={() => setTxViewMode('list')}
-            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition-all"
+            className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11.5px] font-bold transition-all"
             style={{
               backgroundColor: txViewMode === 'list' ? 'var(--v-surface-1)' : 'transparent',
               color: txViewMode === 'list' ? 'var(--v-accent)' : 'var(--v-ink-muted)',
+              boxShadow: txViewMode === 'list' ? 'var(--v-shadow-card)' : undefined,
             }}
           >
             <List size={13} />
@@ -107,10 +108,11 @@ export function TransactionsScreen() {
           <button
             type="button"
             onClick={() => setTxViewMode('calendar')}
-            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition-all"
+            className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11.5px] font-bold transition-all"
             style={{
               backgroundColor: txViewMode === 'calendar' ? 'var(--v-surface-1)' : 'transparent',
               color: txViewMode === 'calendar' ? 'var(--v-accent)' : 'var(--v-ink-muted)',
+              boxShadow: txViewMode === 'calendar' ? 'var(--v-shadow-card)' : undefined,
             }}
           >
             <CalendarDays size={13} />
@@ -238,10 +240,8 @@ export function TransactionsScreen() {
           {/* Grouped Daily Transaction List */}
           {groupedByDay.length === 0 ? (
             <div
-              className="rounded-xl border px-4 py-8 text-center text-[12.5px]"
+              className="v-card rounded-[20px] px-4 py-8 text-center text-[12.5px]"
               style={{
-                backgroundColor: 'var(--v-surface-1)',
-                borderColor: 'var(--v-hairline)',
                 color: 'var(--v-ink-muted)',
               }}
             >
@@ -252,11 +252,7 @@ export function TransactionsScreen() {
               {groupedByDay.map((group) => (
                 <div
                   key={group.dateKey}
-                  className="overflow-hidden rounded-xl border"
-                  style={{
-                    backgroundColor: 'var(--v-surface-1)',
-                    borderColor: 'var(--v-hairline)',
-                  }}
+                  className="v-card overflow-hidden rounded-[20px]"
                 >
                   <div
                     className="flex items-center justify-between border-b px-3.5 py-2 text-[11.5px]"

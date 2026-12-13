@@ -226,7 +226,7 @@ export function PlansScreen() {
     <div className="space-y-4 px-4 pt-3 pb-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-[17px] font-bold tracking-tight" style={{ color: 'var(--v-ink-primary)' }}>
+        <h1 className="font-display text-[19px] font-extrabold tracking-tight" style={{ color: 'var(--v-ink-primary)' }}>
           Perencanaan
         </h1>
 
@@ -241,16 +241,16 @@ export function PlansScreen() {
             } else if (section === 'savings') setGoalModalOpen(true);
             else setDebtModalOpen(true);
           }}
-          className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12px] font-semibold"
-          style={{ backgroundColor: 'var(--v-accent)', color: 'var(--v-accent-ink)' }}
+          className="inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[12px] font-bold text-white"
+          style={{ background: 'var(--v-hero-gradient)' }}
         >
-          <Plus size={14} strokeWidth={2.2} />
+          <Plus size={14} strokeWidth={2.4} />
           <span>Tambah</span>
         </button>
       </div>
 
       {/* 4-Section Segmented Bar */}
-      <div className="grid grid-cols-4 gap-1 rounded-xl p-1" style={{ backgroundColor: 'var(--v-surface-2)' }}>
+      <div className="grid grid-cols-4 gap-1 rounded-full p-1" style={{ backgroundColor: 'var(--v-surface-2)' }}>
         {(
           [
             { id: 'wallets', label: 'Dompet' },
@@ -265,10 +265,11 @@ export function PlansScreen() {
               key={tab.id}
               type="button"
               onClick={() => setSection(tab.id)}
-              className="rounded-lg py-1.5 text-[11.5px] font-semibold transition-all"
+              className="rounded-full py-1.5 text-[11.5px] font-bold transition-all"
               style={{
                 backgroundColor: active ? 'var(--v-surface-1)' : 'transparent',
                 color: active ? 'var(--v-accent)' : 'var(--v-ink-muted)',
+                boxShadow: active ? 'var(--v-shadow-card)' : undefined,
               }}
             >
               {tab.label}
@@ -280,7 +281,7 @@ export function PlansScreen() {
       {/* === WALLETS SECTION === */}
       {section === 'wallets' && (
         <div className="space-y-2.5">
-          <div className="divide-y overflow-hidden rounded-xl border" style={{ backgroundColor: 'var(--v-surface-1)', borderColor: 'var(--v-hairline)' }}>
+          <div className="v-card divide-y overflow-hidden rounded-[22px]" style={{ borderColor: 'var(--v-hairline)' }}>
             {wallets.map((w) => {
               const bal = balanceMap.get(w.id) ?? 0;
               return (

@@ -20,9 +20,11 @@ import { db } from '../../db/database';
 import { computeWalletBalances } from '../../db/repository';
 import { useApp } from '../../store/AppContext';
 import { DomainIcon, walletTypeIconName } from '../../components/DomainIcon';
+import { VeridgerMascot } from '../../components/VeridgerMascot';
 
 export function HomeScreen() {
   const {
+    session,
     hideBalances,
     activeMonth,
     setActiveTab,
@@ -70,7 +72,8 @@ export function HomeScreen() {
         }
       }
     }
-    return { income, expense, net: income - expense, spentByCategory };
+    const savingsRatio = income > 0 ? Math.max(0, Math.min(100, Math.round(((income - expense) / income) * 100))) : 0;
+    return { income, expense, net: income - expense, savingsRatio, spentByCategory };
   }, [transactions, activeMonth]);
 
   const recentTransactions = useMemo(() => {
@@ -90,122 +93,173 @@ export function HomeScreen() {
       .slice(0, 3);
   }, [budgets, monthStats.spentByCategory, categoryMap]);
 
+  const firstName = session?.user.name?.trim().split(/\s+/)[0] || 'Teman';
+
   const mask = (amount: number, signed = false) =>
     hideBalances ? 'Rp ••••••' : formatIdr(amount, { signed });
 
   return (
-    <div className="divide-y" style={{ borderColor: 'var(--v-hairline)' }}>
-      {/* Hero Net Worth & Monthly Summary */}
-      <section className="px-4 pt-5 pb-4" style={{ backgroundColor: 'var(--v-surface-1)' }}>
-        <div className="flex items-center justify-between">
-          <span className="text-[11.5px] font-medium uppercase tracking-[0.06em]" style={{ color: 'var(--v-ink-muted)' }}>
-            Total Saldo Bersih
-          </span>
-          <button
-            type="button"
-            onClick={() => openCalendarForMonth(activeMonth)}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-medium transition-colors"
-            style={{ backgroundColor: 'var(--v-surface-2)', color: 'var(--v-ink-secondary)' }}
+    <div className="space-y-5 px-4 pt-2 pb-6">
+      {/* Warm Companion Greeting Header */}
+      <section className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1
+            className="font-display truncate text-[21px] leading-tight font-extrabold tracking-tight"
+            style={{ color: 'var(--v-ink-primary)' }}
           >
-            <CalendarDays size={12} strokeWidth={1.75} />
-            <span>{formatMonthLabelId(activeMonth)}</span>
-          </button>
+            Halo, {firstName}!
+          </h1>
+          <p className="mt-0.5 text-[12.5px]" style={{ color: 'var(--v-ink-secondary)' }}>
+            Siap jaga arus kas tetap rapi hari ini?
+          </p>
         </div>
 
-        <div className="font-mono-num mt-1.5 text-[30px] font-bold leading-tight tracking-tight" style={{ color: 'var(--v-ink-primary)' }}>
-          {mask(totalNetWorth)}
-        </div>
-
-        {/* Monthly Cashflow Hairline Grid */}
-        <div
-          className="mt-4 grid grid-cols-3 divide-x rounded-xl border py-2.5"
-          style={{
-            backgroundColor: 'var(--v-bg)',
-            borderColor: 'var(--v-hairline)',
-          }}
+        <button
+          type="button"
+          onClick={() => openCalendarForMonth(activeMonth)}
+          className="v-card inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-semibold transition-transform active:scale-95"
+          style={{ color: 'var(--v-accent)' }}
         >
-          <div className="px-3">
-            <div className="flex items-center gap-1 text-[10.5px] font-medium" style={{ color: 'var(--v-ink-muted)' }}>
-              <ArrowDownLeft size={11} style={{ color: 'var(--v-income)' }} />
-              <span>Masuk</span>
+          <CalendarDays size={13} strokeWidth={2} />
+          <span>{formatMonthLabelId(activeMonth)}</span>
+        </button>
+      </section>
+
+      {/* Hero Emerald Botanical Card with Chibi Mascot */}
+      <section
+        className="relative overflow-hidden rounded-[24px] p-5 text-white"
+        style={{
+          background: 'var(--v-hero-gradient)',
+          boxShadow: 'var(--v-shadow-hero)',
+        }}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-semibold tracking-[0.06em] text-white/80 uppercase">
+              Total Saldo Bersih
+            </span>
+            <div className="font-mono-num mt-1 truncate text-[28px] leading-tight font-bold tracking-tight text-white">
+              {mask(totalNetWorth)}
             </div>
-            <div className="font-mono-num mt-0.5 truncate text-[12.5px] font-semibold" style={{ color: 'var(--v-income)' }}>
-              {mask(monthStats.income)}
+
+            {/* Subtle Savings Ratio Progress */}
+            <div className="mt-3.5 max-w-[205px]">
+              <div className="flex items-center justify-between text-[11px] font-medium text-white/85">
+                <span>Rasio Tabungan</span>
+                <span className="font-mono-num font-bold text-white">
+                  {hideBalances ? '••%' : `${monthStats.savingsRatio}%`}
+                </span>
+              </div>
+              <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/25">
+                <div
+                  className="h-full rounded-full bg-white transition-all duration-300"
+                  style={{ width: `${Math.max(monthStats.savingsRatio, 6)}%` }}
+                />
+              </div>
             </div>
           </div>
 
-          <div className="px-3">
-            <div className="flex items-center gap-1 text-[10.5px] font-medium" style={{ color: 'var(--v-ink-muted)' }}>
-              <ArrowUpRight size={11} style={{ color: 'var(--v-expense)' }} />
-              <span>Keluar</span>
-            </div>
-            <div className="font-mono-num mt-0.5 truncate text-[12.5px] font-semibold" style={{ color: 'var(--v-expense)' }}>
-              {mask(monthStats.expense)}
-            </div>
-          </div>
-
-          <div className="px-3">
-            <div className="text-[10.5px] font-medium" style={{ color: 'var(--v-ink-muted)' }}>
-              Selisih
-            </div>
-            <div
-              className="font-mono-num mt-0.5 truncate text-[12.5px] font-semibold"
-              style={{
-                color:
-                  monthStats.net > 0
-                    ? 'var(--v-income)'
-                    : monthStats.net < 0
-                      ? 'var(--v-expense)'
-                      : 'var(--v-ink-primary)',
-              }}
-            >
-              {mask(monthStats.net, true)}
-            </div>
+          <div className="-mr-1 -mt-1 shrink-0">
+            <VeridgerMascot size={86} mood="cheer" className="animate-mascot-float drop-shadow-sm" />
           </div>
         </div>
 
-        {/* Direct Voice AI & Calendar Action Row */}
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={openVoiceSheet}
-            className="flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-[12.5px] font-semibold transition-colors active:scale-[0.99]"
-            style={{
-              backgroundColor: 'var(--v-accent)',
-              borderColor: 'var(--v-accent)',
-              color: 'var(--v-accent-ink)',
-            }}
-          >
-            <Mic size={15} strokeWidth={2} />
-            <span>Catat via Suara</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openCalendarForMonth(activeMonth)}
-            className="flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-[12.5px] font-semibold transition-colors active:scale-[0.99]"
-            style={{
-              backgroundColor: 'var(--v-surface-1)',
-              borderColor: 'var(--v-hairline-strong)',
-              color: 'var(--v-ink-primary)',
-            }}
-          >
-            <CalendarDays size={15} strokeWidth={1.8} style={{ color: 'var(--v-accent)' }} />
-            <span>Lihat Kalender</span>
-          </button>
+        <div className="mt-3.5 border-t border-white/18 pt-2.5 text-[11.5px] italic text-white/85">
+          "Langkah kecil mencatat setiap hari membawa ketenangan finansial."
         </div>
       </section>
 
+      {/* Monthly Cashflow Soft Cards */}
+      <section className="grid grid-cols-3 gap-2.5">
+        <div className="v-card rounded-[18px] p-3">
+          <div className="flex items-center gap-1 text-[10.5px] font-semibold" style={{ color: 'var(--v-ink-muted)' }}>
+            <span
+              className="flex h-4 w-4 items-center justify-center rounded-full"
+              style={{ backgroundColor: 'var(--v-income-soft)', color: 'var(--v-income)' }}
+            >
+              <ArrowDownLeft size={10} strokeWidth={2.4} />
+            </span>
+            <span>Masuk</span>
+          </div>
+          <div className="font-mono-num mt-1.5 truncate text-[12.5px] font-bold" style={{ color: 'var(--v-income)' }}>
+            {mask(monthStats.income)}
+          </div>
+        </div>
+
+        <div className="v-card rounded-[18px] p-3">
+          <div className="flex items-center gap-1 text-[10.5px] font-semibold" style={{ color: 'var(--v-ink-muted)' }}>
+            <span
+              className="flex h-4 w-4 items-center justify-center rounded-full"
+              style={{ backgroundColor: 'var(--v-expense-soft)', color: 'var(--v-expense)' }}
+            >
+              <ArrowUpRight size={10} strokeWidth={2.4} />
+            </span>
+            <span>Keluar</span>
+          </div>
+          <div className="font-mono-num mt-1.5 truncate text-[12.5px] font-bold" style={{ color: 'var(--v-expense)' }}>
+            {mask(monthStats.expense)}
+          </div>
+        </div>
+
+        <div className="v-card rounded-[18px] p-3">
+          <div className="text-[10.5px] font-semibold" style={{ color: 'var(--v-ink-muted)' }}>
+            Selisih
+          </div>
+          <div
+            className="font-mono-num mt-1.5 truncate text-[12.5px] font-bold"
+            style={{
+              color:
+                monthStats.net > 0
+                  ? 'var(--v-income)'
+                  : monthStats.net < 0
+                    ? 'var(--v-expense)'
+                    : 'var(--v-ink-primary)',
+            }}
+          >
+            {mask(monthStats.net, true)}
+          </div>
+        </div>
+      </section>
+
+      {/* Direct Voice AI & Calendar Pill Actions */}
+      <section className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={openVoiceSheet}
+          className="flex items-center justify-center gap-2 rounded-2xl px-3.5 py-3 text-[12.5px] font-bold text-white transition-transform active:scale-[0.98]"
+          style={{
+            background: 'var(--v-hero-gradient)',
+            boxShadow: 'var(--v-shadow-cta)',
+          }}
+        >
+          <Mic size={15} strokeWidth={2.2} />
+          <span>Catat via Suara</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openCalendarForMonth(activeMonth)}
+          className="v-card flex items-center justify-center gap-2 rounded-2xl px-3.5 py-3 text-[12.5px] font-bold transition-transform active:scale-[0.98]"
+          style={{ color: 'var(--v-ink-primary)' }}
+        >
+          <CalendarDays size={15} strokeWidth={2} style={{ color: 'var(--v-accent)' }} />
+          <span>Lihat Kalender</span>
+        </button>
+      </section>
+
       {/* Wallets Horizontal Strip */}
-      <section className="px-4 py-4">
+      <section>
         <div className="mb-2.5 flex items-center justify-between">
-          <h3 className="text-[12px] font-semibold uppercase tracking-[0.05em]" style={{ color: 'var(--v-ink-secondary)' }}>
+          <h3
+            className="font-display text-[14.5px] font-extrabold tracking-tight"
+            style={{ color: 'var(--v-ink-primary)' }}
+          >
             Dompet & Rekening
           </h3>
           <button
             type="button"
             onClick={() => setActiveTab('plans')}
-            className="inline-flex items-center gap-0.5 text-[12px] font-medium"
+            className="inline-flex items-center gap-0.5 text-[12px] font-semibold"
             style={{ color: 'var(--v-accent)' }}
           >
             <span>Kelola</span>
@@ -219,24 +273,23 @@ export function HomeScreen() {
             return (
               <div
                 key={wallet.id}
-                className="flex w-[166px] shrink-0 flex-col justify-between rounded-xl border p-3"
-                style={{
-                  backgroundColor: 'var(--v-surface-1)',
-                  borderColor: 'var(--v-hairline)',
-                }}
+                className="v-card flex w-[166px] shrink-0 flex-col justify-between rounded-[20px] p-3.5"
               >
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   <div
-                    className="flex h-7 w-7 items-center justify-center rounded-lg"
+                    className="flex h-8 w-8 items-center justify-center rounded-xl"
                     style={{ backgroundColor: 'var(--v-accent-soft)', color: 'var(--v-accent)' }}
                   >
-                    <DomainIcon name={wallet.icon || walletTypeIconName(wallet.type)} size={14} />
+                    <DomainIcon name={wallet.icon || walletTypeIconName(wallet.type)} size={15} />
                   </div>
-                  <span className="truncate text-[12.5px] font-medium" style={{ color: 'var(--v-ink-primary)' }}>
+                  <span className="truncate text-[13px] font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
                     {wallet.name}
                   </span>
                 </div>
-                <div className="font-mono-num mt-3 truncate text-[14px] font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
+                <div
+                  className="font-mono-num mt-3.5 truncate text-[14.5px] font-bold"
+                  style={{ color: 'var(--v-ink-primary)' }}
+                >
                   {mask(bal)}
                 </div>
               </div>
@@ -246,29 +299,33 @@ export function HomeScreen() {
           <button
             type="button"
             onClick={() => setActiveTab('plans')}
-            className="flex w-[108px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed p-3 text-[11.5px] font-medium"
+            className="flex w-[108px] shrink-0 flex-col items-center justify-center gap-1 rounded-[20px] border border-dashed p-3 text-[12px] font-semibold transition-colors"
             style={{
-              borderColor: 'var(--v-hairline-strong)',
-              color: 'var(--v-ink-muted)',
+              backgroundColor: 'var(--v-surface-2)',
+              borderColor: 'var(--v-accent-border)',
+              color: 'var(--v-accent)',
             }}
           >
-            <Plus size={16} />
+            <Plus size={17} />
             <span>Dompet</span>
           </button>
         </div>
       </section>
 
-      {/* Top Budgets Preview (only shown when budgets exist) */}
+      {/* Top Budgets Preview */}
       {topBudgets.length > 0 && (
-        <section className="px-4 py-4">
+        <section>
           <div className="mb-2.5 flex items-center justify-between">
-            <h3 className="text-[12px] font-semibold uppercase tracking-[0.05em]" style={{ color: 'var(--v-ink-secondary)' }}>
+            <h3
+              className="font-display text-[14.5px] font-extrabold tracking-tight"
+              style={{ color: 'var(--v-ink-primary)' }}
+            >
               Pantauan Anggaran
             </h3>
             <button
               type="button"
               onClick={() => setActiveTab('plans')}
-              className="inline-flex items-center gap-0.5 text-[12px] font-medium"
+              className="inline-flex items-center gap-0.5 text-[12px] font-semibold"
               style={{ color: 'var(--v-accent)' }}
             >
               <span>Semua</span>
@@ -276,34 +333,32 @@ export function HomeScreen() {
             </button>
           </div>
 
-          <div
-            className="divide-y rounded-xl border"
-            style={{
-              backgroundColor: 'var(--v-surface-1)',
-              borderColor: 'var(--v-hairline)',
-            }}
-          >
+          <div className="v-card divide-y overflow-hidden rounded-[20px]" style={{ borderColor: 'var(--v-hairline)' }}>
             {topBudgets.map(({ budget, spent, pct, category }) => {
               const barColor =
                 pct > 100 ? 'var(--v-expense)' : pct >= 80 ? 'var(--v-warning)' : 'var(--v-accent)';
               return (
-                <div key={budget.id} className="px-3.5 py-2.5">
+                <div key={budget.id} className="px-4 py-3">
                   <div className="flex items-center justify-between text-[12.5px]">
-                    <span className="font-medium" style={{ color: 'var(--v-ink-primary)' }}>
+                    <span className="font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
                       {category?.name ?? 'Kategori'}
                     </span>
                     <span className="font-mono-num text-[11.5px]" style={{ color: 'var(--v-ink-secondary)' }}>
-                      {hideBalances ? 'Rp •••' : formatIdr(spent)} / {hideBalances ? 'Rp •••' : formatIdr(budget.limitAmount)}
+                      {hideBalances ? 'Rp •••' : formatIdr(spent)} /{' '}
+                      {hideBalances ? 'Rp •••' : formatIdr(budget.limitAmount)}
                     </span>
                   </div>
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--v-surface-2)' }}>
+                  <div className="mt-2 flex items-center gap-2.5">
+                    <div
+                      className="h-2 flex-1 overflow-hidden rounded-full"
+                      style={{ backgroundColor: 'var(--v-surface-2)' }}
+                    >
                       <div
                         className="h-full rounded-full transition-all"
                         style={{ width: `${Math.min(100, pct)}%`, backgroundColor: barColor }}
                       />
                     </div>
-                    <span className="font-mono-num w-9 text-right text-[11px] font-semibold" style={{ color: barColor }}>
+                    <span className="font-mono-num w-9 text-right text-[11px] font-bold" style={{ color: barColor }}>
                       {pct}%
                     </span>
                   </div>
@@ -315,15 +370,18 @@ export function HomeScreen() {
       )}
 
       {/* Recent Transactions */}
-      <section className="px-4 py-4">
+      <section>
         <div className="mb-2.5 flex items-center justify-between">
-          <h3 className="text-[12px] font-semibold uppercase tracking-[0.05em]" style={{ color: 'var(--v-ink-secondary)' }}>
+          <h3
+            className="font-display text-[14.5px] font-extrabold tracking-tight"
+            style={{ color: 'var(--v-ink-primary)' }}
+          >
             Transaksi Terbaru
           </h3>
           <button
             type="button"
             onClick={() => setActiveTab('transactions')}
-            className="inline-flex items-center gap-0.5 text-[12px] font-medium"
+            className="inline-flex items-center gap-0.5 text-[12px] font-semibold"
             style={{ color: 'var(--v-accent)' }}
           >
             <span>Lihat Semua</span>
@@ -332,14 +390,11 @@ export function HomeScreen() {
         </div>
 
         {recentTransactions.length === 0 ? (
-          <div
-            className="rounded-xl border px-4 py-7 text-center"
-            style={{
-              backgroundColor: 'var(--v-surface-1)',
-              borderColor: 'var(--v-hairline)',
-            }}
-          >
-            <p className="text-[13.5px] font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
+          <div className="v-card rounded-[22px] px-5 py-7 text-center">
+            <div className="mx-auto mb-2 flex justify-center">
+              <VeridgerMascot size={68} mood="happy" />
+            </div>
+            <p className="font-display text-[15px] font-extrabold" style={{ color: 'var(--v-ink-primary)' }}>
               Belum ada transaksi tercatat
             </p>
             <p className="mt-1 text-[12px]" style={{ color: 'var(--v-ink-muted)' }}>
@@ -349,8 +404,8 @@ export function HomeScreen() {
               <button
                 type="button"
                 onClick={openVoiceSheet}
-                className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px] font-semibold"
-                style={{ backgroundColor: 'var(--v-accent)', color: 'var(--v-accent-ink)' }}
+                className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-bold text-white"
+                style={{ background: 'var(--v-hero-gradient)' }}
               >
                 <Mic size={14} />
                 <span>Coba Catat Suara</span>
@@ -358,7 +413,7 @@ export function HomeScreen() {
               <button
                 type="button"
                 onClick={() => openNewTransaction()}
-                className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-[12px] font-semibold"
+                className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-[12px] font-semibold"
                 style={{
                   backgroundColor: 'var(--v-surface-2)',
                   borderColor: 'var(--v-hairline)',
@@ -371,13 +426,7 @@ export function HomeScreen() {
             </div>
           </div>
         ) : (
-          <div
-            className="divide-y overflow-hidden rounded-xl border"
-            style={{
-              backgroundColor: 'var(--v-surface-1)',
-              borderColor: 'var(--v-hairline)',
-            }}
-          >
+          <div className="space-y-2">
             {recentTransactions.map((tx) => {
               const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
               const wallet = walletMap.get(tx.walletId);
@@ -389,23 +438,28 @@ export function HomeScreen() {
                   key={tx.id}
                   type="button"
                   onClick={() => openEditTransaction(tx)}
-                  className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors active:opacity-80"
+                  className="v-card flex w-full items-center justify-between gap-3 rounded-[18px] px-3.5 py-3 text-left transition-transform active:scale-[0.99]"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <div
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px]"
                       style={{
-                        backgroundColor: 'var(--v-surface-2)',
+                        backgroundColor:
+                          tx.type === 'income'
+                            ? 'var(--v-income-soft)'
+                            : tx.type === 'expense'
+                              ? 'var(--v-accent-soft)'
+                              : 'var(--v-surface-2)',
                         color:
                           tx.type === 'income'
                             ? 'var(--v-income)'
                             : tx.type === 'transfer'
                               ? 'var(--v-ink-secondary)'
-                              : 'var(--v-ink-primary)',
+                              : 'var(--v-accent)',
                       }}
                     >
                       {tx.type === 'transfer' ? (
-                        <ArrowLeftRight size={16} strokeWidth={1.7} />
+                        <ArrowLeftRight size={16} strokeWidth={1.85} />
                       ) : (
                         <DomainIcon name={cat?.icon ?? 'tag'} size={16} />
                       )}
@@ -413,7 +467,7 @@ export function HomeScreen() {
 
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="truncate text-[13.5px] font-medium" style={{ color: 'var(--v-ink-primary)' }}>
+                        <span className="truncate text-[13.5px] font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
                           {tx.note || cat?.name || (tx.type === 'transfer' ? 'Transfer Antar-Dompet' : 'Transaksi')}
                         </span>
                         {tx.source === 'voice' && (
@@ -430,7 +484,7 @@ export function HomeScreen() {
                   </div>
 
                   <div
-                    className="font-mono-num shrink-0 text-[13px] font-semibold"
+                    className="font-mono-num shrink-0 text-[13px] font-bold"
                     style={{
                       color:
                         tx.type === 'income'

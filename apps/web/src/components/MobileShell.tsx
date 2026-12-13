@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   BarChart3,
   CalendarRange,
@@ -32,6 +32,13 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
     dismissToast,
   } = useApp();
 
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [activeTab]);
+
   const handleTab = (tab: AppTab) => {
     triggerHaptic('light');
     setActiveTab(tab);
@@ -49,16 +56,18 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
       >
         {/* Sticky Top App Bar */}
         <header
-          className="sticky top-0 z-30 flex items-center justify-between border-b px-4 pb-2.5 backdrop-blur-md"
+          className="sticky top-0 z-30 flex items-center justify-between px-4 pb-2.5 backdrop-blur-md"
           style={{
             backgroundColor: 'color-mix(in srgb, var(--v-bg) 88%, transparent)',
-            borderColor: 'var(--v-hairline)',
-            paddingTop: 'calc(10px + var(--safe-top))',
+            paddingTop: 'calc(12px + var(--safe-top))',
           }}
         >
           <div className="flex items-center gap-2">
-            <VeridgerLogo size={24} />
-            <span className="text-[16px] font-bold tracking-[-0.025em]" style={{ color: 'var(--v-ink-primary)' }}>
+            <VeridgerLogo size={26} />
+            <span
+              className="font-display text-[17.5px] font-extrabold tracking-[-0.02em]"
+              style={{ color: 'var(--v-ink-primary)' }}
+            >
               Veridger
             </span>
           </div>
@@ -74,14 +83,14 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
               }}
               aria-label="Catat transaksi lewat suara"
               title="Catat lewat Mic AI"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border transition-colors"
+              className="flex h-8 w-8 items-center justify-center rounded-full border transition-transform active:scale-95"
               style={{
                 backgroundColor: 'var(--v-accent-soft)',
                 borderColor: 'var(--v-accent-border)',
                 color: 'var(--v-accent)',
               }}
             >
-              <Mic size={15} strokeWidth={1.85} />
+              <Mic size={15} strokeWidth={2} />
             </button>
 
             <button
@@ -89,14 +98,14 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
               onClick={toggleHideBalances}
               aria-label={hideBalances ? 'Tampilkan saldo' : 'Sembunyikan saldo'}
               title={hideBalances ? 'Tampilkan saldo' : 'Sembunyikan saldo'}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border transition-colors"
+              className="flex h-8 w-8 items-center justify-center rounded-full border transition-colors"
               style={{
                 backgroundColor: 'var(--v-surface-1)',
                 borderColor: 'var(--v-hairline)',
                 color: 'var(--v-ink-secondary)',
               }}
             >
-              {hideBalances ? <EyeOff size={15} strokeWidth={1.7} /> : <Eye size={15} strokeWidth={1.7} />}
+              {hideBalances ? <EyeOff size={15} strokeWidth={1.75} /> : <Eye size={15} strokeWidth={1.75} />}
             </button>
 
             <button
@@ -104,34 +113,36 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
               onClick={openSettingsSheet}
               aria-label="Pengaturan dan akun"
               title="Pengaturan & Akun Google"
-              className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg border transition-colors"
+              className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border transition-colors"
               style={{
                 backgroundColor: 'var(--v-surface-1)',
-                borderColor: 'var(--v-hairline)',
+                borderColor: 'var(--v-accent-border)',
                 color: 'var(--v-ink-secondary)',
               }}
             >
               {session?.user.avatarUrl ? (
                 <img src={session.user.avatarUrl} alt={session.user.name} className="h-full w-full object-cover" />
               ) : session ? (
-                <span className="text-[11px] font-bold" style={{ color: 'var(--v-accent)' }}>
+                <span className="font-display text-[11px] font-extrabold" style={{ color: 'var(--v-accent)' }}>
                   {session.user.name.slice(0, 2).toUpperCase()}
                 </span>
               ) : (
-                <Settings size={15} strokeWidth={1.7} />
+                <Settings size={15} strokeWidth={1.75} />
               )}
             </button>
           </div>
         </header>
 
         {/* Main scrollable viewport */}
-        <main className="flex-1 overflow-y-auto pb-[94px]">{children}</main>
+        <main ref={mainRef} className="flex-1 overflow-y-auto pb-[98px]">
+          {children}
+        </main>
 
-        {/* Crisp Toast / Undo Notice above Bottom Nav */}
+        {/* Soft Toast / Undo Notice above Bottom Nav */}
         {toast && (
-          <div className="pointer-events-none fixed inset-x-0 bottom-[78px] z-40 flex justify-center px-4">
+          <div className="pointer-events-none fixed inset-x-0 bottom-[84px] z-40 flex justify-center px-4">
             <div
-              className="pointer-events-auto flex w-full max-w-[398px] items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-[12.5px] font-medium shadow-lg"
+              className="pointer-events-auto flex w-full max-w-[398px] items-center justify-between gap-2.5 rounded-2xl border px-4 py-3 text-[12.5px] font-medium"
               style={{
                 backgroundColor: 'var(--v-surface-1)',
                 borderColor:
@@ -141,6 +152,7 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
                       ? 'var(--v-accent-border)'
                       : 'var(--v-hairline-strong)',
                 color: 'var(--v-ink-primary)',
+                boxShadow: 'var(--v-shadow-card)',
               }}
             >
               <span className="line-clamp-2 flex-1">{toast.message}</span>
@@ -152,7 +164,7 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
                       toast.onAction?.();
                       dismissToast();
                     }}
-                    className="rounded-md px-2.5 py-1 text-[11.5px] font-semibold"
+                    className="rounded-full px-3 py-1 text-[11.5px] font-semibold"
                     style={{ backgroundColor: 'var(--v-accent-soft)', color: 'var(--v-accent)' }}
                   >
                     {toast.actionLabel}
@@ -172,31 +184,32 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* Fixed Mobile Bottom Navigation (5 precision slots) */}
+        {/* Fixed Mobile Bottom Navigation (5 precision slots with floating circular + CTA) */}
         <nav
           aria-label="Navigasi utama"
-          className="fixed bottom-0 z-30 w-full max-w-[430px] border-t backdrop-blur-md"
+          className="fixed bottom-0 z-30 w-full max-w-[430px] rounded-t-[24px] border-t backdrop-blur-md"
           style={{
-            backgroundColor: 'color-mix(in srgb, var(--v-surface-1) 94%, transparent)',
+            backgroundColor: 'color-mix(in srgb, var(--v-surface-1) 96%, transparent)',
             borderColor: 'var(--v-hairline)',
-            paddingBottom: 'calc(6px + var(--safe-bottom))',
+            boxShadow: '0 -6px 24px rgba(24, 72, 42, 0.06)',
+            paddingBottom: 'calc(8px + var(--safe-bottom))',
           }}
         >
-          <div className="grid grid-cols-5 items-center px-1.5 pt-1.5">
+          <div className="grid grid-cols-5 items-center px-2 pt-2">
             <NavTabButton
               active={activeTab === 'home'}
               label="Beranda"
-              icon={<Home size={19} strokeWidth={activeTab === 'home' ? 2 : 1.65} />}
+              icon={<Home size={19} strokeWidth={activeTab === 'home' ? 2.15 : 1.65} />}
               onClick={() => handleTab('home')}
             />
             <NavTabButton
               active={activeTab === 'transactions'}
-              label="Riwayat"
-              icon={<CalendarRange size={19} strokeWidth={activeTab === 'transactions' ? 2 : 1.65} />}
+              label="Kalender"
+              icon={<CalendarRange size={19} strokeWidth={activeTab === 'transactions' ? 2.15 : 1.65} />}
               onClick={() => handleTab('transactions')}
             />
 
-            {/* Primary Green Quick-Add CTA */}
+            {/* Primary Circular Emerald Quick-Add CTA */}
             <div className="flex justify-center">
               <button
                 type="button"
@@ -205,27 +218,27 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
                   openNewTransaction();
                 }}
                 aria-label="Catat transaksi baru"
-                className="-mt-5 flex h-12 w-12 items-center justify-center rounded-2xl transition-transform active:scale-95"
+                className="-mt-6 flex h-[52px] w-[52px] items-center justify-center rounded-full transition-transform active:scale-95"
                 style={{
-                  backgroundColor: 'var(--v-accent)',
-                  color: 'var(--v-accent-ink)',
+                  background: 'var(--v-hero-gradient)',
+                  color: '#FFFFFF',
                   boxShadow: 'var(--v-shadow-cta)',
                 }}
               >
-                <Plus size={22} strokeWidth={2.4} />
+                <Plus size={24} strokeWidth={2.5} />
               </button>
             </div>
 
             <NavTabButton
               active={activeTab === 'reports'}
               label="Laporan"
-              icon={<BarChart3 size={19} strokeWidth={activeTab === 'reports' ? 2 : 1.65} />}
+              icon={<BarChart3 size={19} strokeWidth={activeTab === 'reports' ? 2.15 : 1.65} />}
               onClick={() => handleTab('reports')}
             />
             <NavTabButton
               active={activeTab === 'plans'}
               label="Rencana"
-              icon={<Target size={19} strokeWidth={activeTab === 'plans' ? 2 : 1.65} />}
+              icon={<Target size={19} strokeWidth={activeTab === 'plans' ? 2.15 : 1.65} />}
               onClick={() => handleTab('plans')}
             />
           </div>
@@ -255,8 +268,15 @@ function NavTabButton({
         color: active ? 'var(--v-accent)' : 'var(--v-ink-muted)',
       }}
     >
-      {icon}
-      <span className="text-[10.5px] font-medium leading-tight">{label}</span>
+      <span
+        className="flex h-7 w-10 items-center justify-center rounded-full transition-colors"
+        style={{
+          backgroundColor: active ? 'var(--v-accent-soft)' : 'transparent',
+        }}
+      >
+        {icon}
+      </span>
+      <span className="text-[10.5px] font-semibold leading-tight">{label}</span>
     </button>
   );
 }

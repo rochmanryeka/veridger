@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AlertCircle, CheckCircle2, Lock, Moon, RefreshCw, ShieldCheck, Sun, Trash2 } from 'lucide-react';
 import { VeridgerLogo } from '../../components/VeridgerLogo';
+import { VeridgerMascot } from '../../components/VeridgerMascot';
 import { loginWithDevBridge, startGooglePkceLogin } from '../../platform/authBridge';
 import { triggerHaptic } from '../../platform/runtime';
 import { useApp } from '../../store/AppContext';
@@ -110,67 +111,85 @@ export function LoginGateScreen() {
       >
         {/* Minimal top bar */}
         <header
-          className="flex items-center justify-between border-b px-5 pb-3"
+          className="flex items-center justify-between px-5 pb-3"
           style={{
-            borderColor: 'var(--v-hairline)',
-            paddingTop: 'calc(14px + var(--safe-top))',
+            paddingTop: 'calc(16px + var(--safe-top))',
           }}
         >
           <div className="flex items-center gap-2.5">
-            <VeridgerLogo size={26} />
-            <span className="text-[16px] font-bold tracking-tight" style={{ color: 'var(--v-ink)' }}>
-              Veridger
-            </span>
+            <VeridgerLogo size={28} />
+            <div>
+              <span
+                className="font-display block text-[17.5px] leading-none font-extrabold tracking-tight"
+                style={{ color: 'var(--v-ink-primary)' }}
+              >
+                Veridger
+              </span>
+              <span className="text-[11px] font-medium" style={{ color: 'var(--v-ink-muted)' }}>
+                Catat. Pantau. Tenang.
+              </span>
+            </div>
           </div>
 
           <button
             type="button"
             onClick={handleToggleTheme}
             aria-label={resolvedTheme === 'dark' ? 'Beralih ke mode terang' : 'Beralih ke mode gelap'}
-            className="flex h-9 w-9 items-center justify-center rounded-[10px] border transition-colors"
+            className="flex h-9 w-9 items-center justify-center rounded-full border transition-colors"
             style={{
-              backgroundColor: 'var(--v-surface)',
+              backgroundColor: 'var(--v-surface-1)',
               borderColor: 'var(--v-hairline)',
               color: 'var(--v-ink-secondary)',
+              boxShadow: 'var(--v-shadow-card)',
             }}
           >
-            {resolvedTheme === 'dark' ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />}
+            {resolvedTheme === 'dark' ? <Sun size={16} strokeWidth={1.85} /> : <Moon size={16} strokeWidth={1.85} />}
           </button>
         </header>
 
         {/* Main login area */}
-        <main className="flex flex-1 flex-col justify-center px-6 py-8">
-          <div className="space-y-6">
-            <div className="space-y-3">
-              <div
-                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-wide uppercase"
-                style={{
-                  backgroundColor: 'var(--v-surface)',
-                  borderColor: 'var(--v-hairline)',
-                  color: 'var(--v-ink-secondary)',
-                }}
-              >
-                <Lock size={12} strokeWidth={2} style={{ color: 'var(--v-accent)' }} />
-                <span>{capabilities.restrictedAccess ? 'Akses Akun Pemilik' : 'Akses Pribadi'}</span>
+        <main className="flex flex-1 flex-col justify-center px-5 py-6">
+          <div className="space-y-5">
+            {/* Soft botanical welcome card with chibi mascot */}
+            <div
+              className="relative overflow-hidden rounded-[26px] px-5 pt-6 pb-5 text-white"
+              style={{
+                background: 'var(--v-hero-gradient)',
+                boxShadow: 'var(--v-shadow-hero)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="space-y-2">
+                  <div
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-semibold tracking-wide uppercase"
+                    style={{
+                      backgroundColor: 'rgba(255, 255, 255, 0.18)',
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    <Lock size={11} strokeWidth={2.2} />
+                    <span>{capabilities.restrictedAccess ? 'Akses Akun Pemilik' : 'Akses Pribadi'}</span>
+                  </div>
+
+                  <h1 className="font-display text-[24px] leading-[1.18] font-extrabold tracking-tight text-white">
+                    Teman Catatan Keuangan Anda
+                  </h1>
+
+                  <p className="text-[12.5px] leading-relaxed text-white/88">
+                    Masuk dengan Google agar transaksi, kalender, dan suara AI tersimpan aman khusus untuk Anda.
+                  </p>
+                </div>
+
+                <div className="shrink-0">
+                  <VeridgerMascot size={92} mood="happy" className="animate-mascot-float drop-shadow-sm" />
+                </div>
               </div>
-
-              <h1
-                className="text-[26px] leading-[1.18] font-bold tracking-tight"
-                style={{ color: 'var(--v-ink)' }}
-              >
-                Masuk untuk membuka catatan keuangan Anda
-              </h1>
-
-              <p className="text-[14px] leading-relaxed" style={{ color: 'var(--v-ink-secondary)' }}>
-                Veridger dikunci dengan autentikasi Google agar seluruh transaksi, dompet, dan laporan hanya dapat
-                diakses oleh akun Anda.
-              </p>
             </div>
 
             {authError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-[12px] border p-3.5 text-[13px] leading-snug"
+                className="flex items-start gap-2.5 rounded-2xl border p-3.5 text-[13px] leading-snug"
                 style={{
                   backgroundColor: 'var(--v-expense-soft)',
                   borderColor: 'color-mix(in srgb, var(--v-expense) 35%, transparent)',
@@ -182,16 +201,18 @@ export function LoginGateScreen() {
               </div>
             )}
 
-            <div className="space-y-3 pt-1">
+            {/* Login Action Card */}
+            <div className="v-card space-y-3 rounded-[22px] p-4">
               <button
                 type="button"
                 onClick={handleGoogleLogin}
                 disabled={!googleReady || oauthRedirecting}
-                className="flex h-12 w-full items-center justify-center gap-3 rounded-[12px] border px-4 text-[14px] font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-12 w-full items-center justify-center gap-3 rounded-full border px-4 text-[14px] font-semibold transition-transform active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                 style={{
-                  backgroundColor: resolvedTheme === 'dark' ? '#FFFFFF' : '#FFFFFF',
-                  borderColor: resolvedTheme === 'dark' ? 'rgba(255,255,255,0.16)' : '#D6DAD7',
-                  color: '#181A19',
+                  backgroundColor: '#FFFFFF',
+                  borderColor: resolvedTheme === 'dark' ? 'rgba(255,255,255,0.18)' : 'rgba(29, 43, 34, 0.14)',
+                  color: '#1D2B22',
+                  boxShadow: '0 2px 8px rgba(24, 72, 42, 0.08)',
                 }}
               >
                 <GoogleMark />
@@ -200,14 +221,14 @@ export function LoginGateScreen() {
 
               {!googleReady && (
                 <div
-                  className="space-y-2.5 rounded-[12px] border p-3.5 text-[12.5px] leading-relaxed"
+                  className="space-y-2.5 rounded-2xl border p-3.5 text-[12.5px] leading-relaxed"
                   style={{
-                    backgroundColor: 'var(--v-surface)',
+                    backgroundColor: 'var(--v-surface-2)',
                     borderColor: 'var(--v-hairline)',
                     color: 'var(--v-ink-secondary)',
                   }}
                 >
-                  <div className="font-semibold" style={{ color: 'var(--v-ink)' }}>
+                  <div className="font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
                     Google OAuth belum dikonfigurasi di server
                   </div>
                   <p>
@@ -220,11 +241,11 @@ export function LoginGateScreen() {
                     type="button"
                     onClick={handleRefreshStatus}
                     disabled={checkingServer}
-                    className="inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-[12px] font-medium transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors"
                     style={{
-                      backgroundColor: 'var(--v-bg)',
+                      backgroundColor: 'var(--v-surface-1)',
                       borderColor: 'var(--v-hairline)',
-                      color: 'var(--v-ink)',
+                      color: 'var(--v-ink-primary)',
                     }}
                   >
                     <RefreshCw size={13} className={checkingServer ? 'animate-spin' : ''} />
@@ -232,80 +253,82 @@ export function LoginGateScreen() {
                   </button>
                 </div>
               )}
-            </div>
 
-            {capabilities.devAuthEnabled && (
-              <form
-                onSubmit={handleDevLogin}
-                className="space-y-2.5 border-t pt-4"
-                style={{ borderColor: 'var(--v-hairline)' }}
-              >
-                <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: 'var(--v-ink-muted)' }}>
-                  Mode Pengembang Lokal
-                </div>
-                <div className="grid grid-cols-1 gap-2">
-                  <input
-                    type="email"
-                    required
-                    value={devEmail}
-                    onChange={(e) => setDevEmail(e.target.value)}
-                    placeholder="Email akun dev"
-                    className="h-10 rounded-[10px] border px-3 text-[13px] outline-none"
-                    style={{
-                      backgroundColor: 'var(--v-surface)',
-                      borderColor: 'var(--v-hairline)',
-                      color: 'var(--v-ink)',
-                    }}
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={devName}
-                    onChange={(e) => setDevName(e.target.value)}
-                    placeholder="Nama tampilan"
-                    className="h-10 rounded-[10px] border px-3 text-[13px] outline-none"
-                    style={{
-                      backgroundColor: 'var(--v-surface)',
-                      borderColor: 'var(--v-hairline)',
-                      color: 'var(--v-ink)',
-                    }}
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={devLoading}
-                  className="h-10 w-full rounded-[10px] text-[13px] font-semibold transition-opacity disabled:opacity-60"
-                  style={{
-                    backgroundColor: 'var(--v-accent)',
-                    color: '#FFFFFF',
-                  }}
+              {capabilities.devAuthEnabled && (
+                <form
+                  onSubmit={handleDevLogin}
+                  className="space-y-2.5 border-t pt-3.5"
+                  style={{ borderColor: 'var(--v-hairline)' }}
                 >
-                  {devLoading ? 'Masuk...' : 'Masuk Mode Lokal (Dev)'}
-                </button>
-              </form>
-            )}
+                  <div
+                    className="text-[11px] font-semibold tracking-wide uppercase"
+                    style={{ color: 'var(--v-ink-muted)' }}
+                  >
+                    Mode Pengembang Lokal
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    <input
+                      type="email"
+                      required
+                      value={devEmail}
+                      onChange={(e) => setDevEmail(e.target.value)}
+                      placeholder="Email akun dev"
+                      className="h-10 rounded-xl border px-3 text-[13px] outline-none"
+                      style={{
+                        backgroundColor: 'var(--v-surface-2)',
+                        borderColor: 'var(--v-hairline)',
+                        color: 'var(--v-ink-primary)',
+                      }}
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={devName}
+                      onChange={(e) => setDevName(e.target.value)}
+                      placeholder="Nama tampilan"
+                      className="h-10 rounded-xl border px-3 text-[13px] outline-none"
+                      style={{
+                        backgroundColor: 'var(--v-surface-2)',
+                        borderColor: 'var(--v-hairline)',
+                        color: 'var(--v-ink-primary)',
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={devLoading}
+                    className="h-10 w-full rounded-full text-[13px] font-semibold transition-opacity disabled:opacity-60"
+                    style={{
+                      backgroundColor: 'var(--v-accent)',
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    {devLoading ? 'Masuk...' : 'Masuk Mode Lokal (Dev)'}
+                  </button>
+                </form>
+              )}
+            </div>
           </div>
         </main>
 
         {/* Quiet security assurances */}
         <footer
-          className="space-y-2 border-t px-6 pt-4 text-[12px]"
+          className="space-y-2 px-6 pt-3 text-[12px]"
           style={{
-            borderColor: 'var(--v-hairline)',
             color: 'var(--v-ink-muted)',
-            paddingBottom: 'calc(18px + var(--safe-bottom))',
+            paddingBottom: 'calc(20px + var(--safe-bottom))',
           }}
         >
           <div className="flex items-center gap-2">
-            <ShieldCheck size={14} strokeWidth={1.75} style={{ color: 'var(--v-accent)' }} />
+            <ShieldCheck size={14} strokeWidth={1.85} style={{ color: 'var(--v-accent)' }} />
             <span>Autentikasi Google OAuth 2.0 PKCE + token sesi terenkripsi</span>
           </div>
           <div className="flex items-center gap-2">
-            <CheckCircle2 size={14} strokeWidth={1.75} style={{ color: 'var(--v-accent)' }} />
+            <CheckCircle2 size={14} strokeWidth={1.85} style={{ color: 'var(--v-accent)' }} />
             <span>Data terisolasi penuh untuk akun yang masuk</span>
           </div>
           <div className="flex items-center gap-2">
-            <Trash2 size={14} strokeWidth={1.75} style={{ color: 'var(--v-accent)' }} />
+            <Trash2 size={14} strokeWidth={1.85} style={{ color: 'var(--v-accent)' }} />
             <span>Cache lokal otomatis dibersihkan saat keluar</span>
           </div>
         </footer>

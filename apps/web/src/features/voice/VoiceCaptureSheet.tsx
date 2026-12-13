@@ -15,6 +15,7 @@ import { VoiceRecorderSession, isMicrophoneSupported } from '../../platform/voic
 import { requestServerVoiceParse } from '../../sync/apiClient';
 import { useApp } from '../../store/AppContext';
 import { BottomSheet } from '../../components/BottomSheet';
+import { VeridgerMascot } from '../../components/VeridgerMascot';
 
 const SAMPLE_PROMPTS = [
   'hari ini beli nasi padang 10rb',
@@ -222,12 +223,17 @@ export function VoiceCaptureSheet() {
       <div className="space-y-4">
         {/* Mic Recorder Surface */}
         <div
-          className="flex flex-col items-center rounded-2xl border px-4 py-5"
+          className="flex flex-col items-center rounded-[24px] border px-4 py-5"
           style={{
             backgroundColor: 'var(--v-surface-2)',
-            borderColor: recording ? 'var(--v-expense)' : 'var(--v-hairline)',
+            borderColor: recording ? 'var(--v-expense)' : 'var(--v-accent-border)',
           }}
         >
+          {/* Chibi Listening Mascot */}
+          <div className="mb-1">
+            <VeridgerMascot size={66} mood="listen" className={recording ? 'animate-mascot-float' : ''} />
+          </div>
+
           {/* Waveform bars */}
           <div className="mb-4 flex h-10 items-center justify-center gap-1" aria-hidden="true">
             {levels.map((lv, idx) => (

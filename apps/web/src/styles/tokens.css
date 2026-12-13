@@ -1,67 +1,87 @@
 :root {
-  --v-backdrop: #EAECE8;
-  --v-bg: #F6F7F5;
+  /* Soft Cozy Botanical Paper Palette */
+  --v-backdrop: #E9F0E6;
+  --v-bg: #F5F8F3;
   --v-surface-1: #FFFFFF;
-  --v-surface-2: #EEF1EC;
-  --v-surface-3: #E3E8E1;
+  --v-surface-2: #EEF4EC;
+  --v-surface-3: #E1ECE0;
 
-  --v-ink-primary: #111814;
-  --v-ink-secondary: #4E5D53;
-  --v-ink-muted: #76857B;
+  /* Compatibility aliases */
+  --v-surface: var(--v-surface-1);
+  --v-ink: var(--v-ink-primary);
 
-  --v-hairline: rgba(17, 24, 20, 0.09);
-  --v-hairline-strong: rgba(17, 24, 20, 0.16);
+  --v-ink-primary: #1D2B22;
+  --v-ink-secondary: #53665A;
+  --v-ink-muted: #829487;
 
-  /* Veridger Calibrated Ledger Green */
-  --v-accent: #15803D;
-  --v-accent-hover: #166534;
+  --v-hairline: rgba(29, 43, 34, 0.075);
+  --v-hairline-strong: rgba(29, 43, 34, 0.14);
+
+  /* Veridger Cozy Botanical Emerald */
+  --v-accent: #1F9D55;
+  --v-accent-hover: #188246;
   --v-accent-ink: #FFFFFF;
-  --v-accent-soft: rgba(21, 128, 61, 0.09);
-  --v-accent-border: rgba(21, 128, 61, 0.24);
+  --v-accent-soft: #E5F6EC;
+  --v-accent-border: rgba(31, 157, 85, 0.24);
 
-  /* Strict Semantic Finance Colors */
-  --v-income: #15803D;
-  --v-income-soft: rgba(21, 128, 61, 0.1);
-  --v-expense: #DC2626;
-  --v-expense-soft: rgba(220, 38, 38, 0.09);
-  --v-warning: #B45309;
-  --v-warning-soft: rgba(180, 83, 9, 0.1);
+  /* Hero & Companion Card Gradients (strictly emerald-sage family) */
+  --v-hero-gradient: linear-gradient(135deg, #1E9651 0%, #2EB267 54%, #52C984 100%);
+  --v-streak-gradient: linear-gradient(135deg, #229E57 0%, #3BB972 100%);
 
-  --v-shadow-sheet: 0 -8px 32px rgba(17, 24, 20, 0.12);
-  --v-shadow-cta: 0 6px 18px rgba(21, 128, 61, 0.28);
+  /* Strict Semantic Finance Colors (warm pastel-calibrated) */
+  --v-income: #1B8F4D;
+  --v-income-soft: #E6F6EC;
+  --v-expense: #D95353;
+  --v-expense-soft: #FCECEC;
+  --v-warning: #C27814;
+  --v-warning-soft: #FDF3E3;
+
+  /* Soft Airy Elevations */
+  --v-shadow-card: 0 4px 16px rgba(24, 72, 42, 0.055), 0 1px 2px rgba(24, 72, 42, 0.03);
+  --v-shadow-hero: 0 10px 26px rgba(31, 157, 85, 0.22), 0 2px 6px rgba(31, 157, 85, 0.12);
+  --v-shadow-sheet: 0 -10px 34px rgba(24, 52, 34, 0.12);
+  --v-shadow-cta: 0 8px 20px rgba(31, 157, 85, 0.34);
 
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 [data-theme='dark'] {
-  --v-backdrop: #050606;
-  --v-bg: #0B0D0C;
-  --v-surface-1: #121513;
-  --v-surface-2: #191E1B;
-  --v-surface-3: #222925;
+  --v-backdrop: #090C0A;
+  --v-bg: #101512;
+  --v-surface-1: #171E1A;
+  --v-surface-2: #1F2823;
+  --v-surface-3: #28342D;
 
-  --v-ink-primary: #F1F5F2;
-  --v-ink-secondary: #98A69D;
-  --v-ink-muted: #6C7870;
+  --v-surface: var(--v-surface-1);
+  --v-ink: var(--v-ink-primary);
 
-  --v-hairline: rgba(241, 245, 242, 0.08);
-  --v-hairline-strong: rgba(241, 245, 242, 0.15);
+  --v-ink-primary: #F0F6F2;
+  --v-ink-secondary: #A1B4A8;
+  --v-ink-muted: #708277;
 
-  /* Veridger Calibrated Dark Mint-Emerald */
-  --v-accent: #22C55E;
-  --v-accent-hover: #16A34A;
-  --v-accent-ink: #06140A;
-  --v-accent-soft: rgba(34, 197, 94, 0.12);
-  --v-accent-border: rgba(34, 197, 94, 0.3);
+  --v-hairline: rgba(240, 246, 242, 0.08);
+  --v-hairline-strong: rgba(240, 246, 242, 0.15);
 
-  --v-income: #22C55E;
-  --v-income-soft: rgba(34, 197, 94, 0.13);
-  --v-expense: #F87171;
-  --v-expense-soft: rgba(248, 113, 113, 0.12);
-  --v-warning: #FBBF24;
-  --v-warning-soft: rgba(251, 191, 36, 0.12);
+  /* Calibrated Soft Mint-Emerald for Dark Mode */
+  --v-accent: #34C771;
+  --v-accent-hover: #29B061;
+  --v-accent-ink: #071A0E;
+  --v-accent-soft: rgba(52, 199, 113, 0.14);
+  --v-accent-border: rgba(52, 199, 113, 0.32);
 
-  --v-shadow-sheet: 0 -10px 36px rgba(0, 0, 0, 0.55);
-  --v-shadow-cta: 0 6px 20px rgba(22, 163, 74, 0.32);
+  --v-hero-gradient: linear-gradient(135deg, #166C3B 0%, #1E8A4D 56%, #29A35E 100%);
+  --v-streak-gradient: linear-gradient(135deg, #176E3C 0%, #229252 100%);
+
+  --v-income: #34C771;
+  --v-income-soft: rgba(52, 199, 113, 0.14);
+  --v-expense: #F27C7C;
+  --v-expense-soft: rgba(242, 124, 124, 0.14);
+  --v-warning: #F2B84B;
+  --v-warning-soft: rgba(242, 184, 75, 0.14);
+
+  --v-shadow-card: 0 4px 18px rgba(0, 0, 0, 0.28);
+  --v-shadow-hero: 0 10px 28px rgba(10, 48, 26, 0.45);
+  --v-shadow-sheet: 0 -10px 36px rgba(0, 0, 0, 0.58);
+  --v-shadow-cta: 0 8px 22px rgba(41, 176, 97, 0.36);
 }
