@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Mic,
   Plus,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   formatDayHeadingId,
@@ -472,6 +473,13 @@ export function HomeScreen() {
                         </span>
                         {tx.source === 'voice' && (
                           <Mic size={11} style={{ color: 'var(--v-accent)' }} aria-label="Dicatat via suara" />
+                        )}
+                        {tx.source === 'adjustment' && (
+                          <SlidersHorizontal
+                            size={11}
+                            style={{ color: 'var(--v-ink-muted)' }}
+                            aria-label="Penyesuaian saldo"
+                          />
                         )}
                       </div>
                       <div className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--v-ink-muted)' }}>
