@@ -8,6 +8,7 @@ import {
   List,
   Mic,
   Search,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import {
@@ -312,6 +313,13 @@ export function TransactionsScreen() {
                                   {tx.note || cat?.name || 'Transfer'}
                                 </span>
                                 {tx.source === 'voice' && <Mic size={10.5} style={{ color: 'var(--v-accent)' }} />}
+                                {tx.source === 'adjustment' && (
+                                  <SlidersHorizontal
+                                    size={10.5}
+                                    style={{ color: 'var(--v-ink-muted)' }}
+                                    aria-label="Penyesuaian saldo"
+                                  />
+                                )}
                               </div>
                               <div className="truncate text-[11px]" style={{ color: 'var(--v-ink-muted)' }}>
                                 {tx.type === 'transfer'

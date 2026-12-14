@@ -33,6 +33,7 @@ import {
   saveDebt,
   saveSavingsGoal,
   saveWallet,
+  updateWalletWithReconciliation,
 } from '../../db/repository';
 import { triggerHaptic } from '../../platform/runtime';
 import { useApp } from '../../store/AppContext';
@@ -81,6 +82,8 @@ export function PlansScreen() {
   const [wName, setWName] = useState('');
   const [wType, setWType] = useState<Wallet['type']>('bank');
   const [wBalance, setWBalance] = useState(0);
+  const [wBalanceTouched, setWBalanceTouched] = useState(false);
+  const [wAdjustNote, setWAdjustNote] = useState('');
   const [wInclude, setWInclude] = useState(true);
 
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
@@ -144,31 +147,69 @@ export function PlansScreen() {
   const openWalletForm = (editing: Wallet | null) => {
     setWalletModal({ open: true, editing });
     if (editing) {
+      const currentBal = balanceMap.get(editing.id) ?? editing.initialBalance;
       setWName(editing.name);
       setWType(editing.type);
-      setWBalance(editing.initialBalance);
+      setWBalance(Math.max(0, currentBal));
+      setWBalanceTouched(false);
+      setWAdjustNote('');
       setWInclude(editing.includeInTotal);
     } else {
       setWName('');
       setWType('ewallet');
       setWBalance(0);
+      setWBalanceTouched(false);
+      setWAdjustNote('');
       setWInclude(true);
     }
   };
 
+  const editingCurrentBalance = walletModal.editing
+    ? (balanceMap.get(walletModal.editing.id) ?? walletModal.editing.initialBalance)
+    : 0;
+  const effectiveTargetBalance =
+    walletModal.editing && !wBalanceTouched && editingCurrentBalance < 0
+      ? editingCurrentBalance
+      : wBalance;
+  const walletBalanceDiff = walletModal.editing
+    ? effectiveTargetBalance - editingCurrentBalance
+    : 0;
+
   const handleSaveWallet = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!wName.trim()) return;
-    await saveWallet({
-      id: walletModal.editing?.id,
-      name: wName,
-      type: wType,
-      initialBalance: wBalance,
-      includeInTotal: wInclude,
-      icon: walletTypeIconName(wType),
-    });
-    triggerHaptic('success');
-    showToast({ message: 'Dompet disimpan & masuk antrean sync.', tone: 'success' });
+
+    if (walletModal.editing) {
+      const result = await updateWalletWithReconciliation({
+        id: walletModal.editing.id,
+        name: wName,
+        type: wType,
+        targetBalance: walletBalanceDiff !== 0 ? wBalance : undefined,
+        adjustmentNote: wAdjustNote,
+        includeInTotal: wInclude,
+        icon: walletTypeIconName(wType),
+      });
+      triggerHaptic('success');
+      if (result.adjustmentTransaction) {
+        const signedDiff = formatIdr(result.diff, { signed: true });
+        showToast({
+          message: `Saldo disesuaikan (${signedDiff}) & tercatat sebagai transaksi.`,
+          tone: 'success',
+        });
+      } else {
+        showToast({ message: 'Dompet disimpan & masuk antrean sync.', tone: 'success' });
+      }
+    } else {
+      await saveWallet({
+        name: wName,
+        type: wType,
+        initialBalance: wBalance,
+        includeInTotal: wInclude,
+        icon: walletTypeIconName(wType),
+      });
+      triggerHaptic('success');
+      showToast({ message: 'Dompet disimpan & masuk antrean sync.', tone: 'success' });
+    }
     setWalletModal({ open: false, editing: null });
   };
 
@@ -664,7 +705,78 @@ export function PlansScreen() {
               <option value="credit">Kartu Kredit</option>
             </select>
           </div>
-          <AmountInput label="Saldo Awal (Rp)" value={wBalance} onChange={setWBalance} quickChips={[100000, 500000, 1000000]} />
+          <AmountInput
+            label={walletModal.editing ? 'Saldo Saat Ini (Rp)' : 'Saldo Awal (Rp)'}
+            value={wBalance}
+            onChange={(val) => {
+              setWBalance(val);
+              setWBalanceTouched(true);
+            }}
+            quickChips={[100000, 500000, 1000000]}
+          />
+          {walletModal.editing && (
+            <div
+              className="space-y-2 rounded-xl border px-3 py-2.5 text-[11.5px]"
+              style={{
+                backgroundColor: 'var(--v-surface-2)',
+                borderColor: 'var(--v-hairline)',
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <span style={{ color: 'var(--v-ink-secondary)' }}>Saldo tercatat</span>
+                <span className="font-mono-num font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
+                  {formatIdr(editingCurrentBalance)}
+                </span>
+              </div>
+              {walletBalanceDiff !== 0 ? (
+                <>
+                  <div
+                    className="flex items-center justify-between border-t pt-2"
+                    style={{ borderColor: 'var(--v-hairline)' }}
+                  >
+                    <span style={{ color: 'var(--v-ink-secondary)' }}>
+                      Transaksi selisih ({walletBalanceDiff > 0 ? 'Pemasukan' : 'Pengeluaran'})
+                    </span>
+                    <span
+                      className="font-mono-num font-bold"
+                      style={{
+                        color: walletBalanceDiff > 0 ? 'var(--v-income)' : 'var(--v-expense)',
+                      }}
+                    >
+                      {formatIdr(walletBalanceDiff, { signed: true })}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-snug" style={{ color: 'var(--v-ink-muted)' }}>
+                    Selisih otomatis dicatat sebagai transaksi penyesuaian tanpa mengubah saldo awal.
+                  </p>
+                </>
+              ) : (
+                <p className="text-[11px] leading-snug" style={{ color: 'var(--v-ink-muted)' }}>
+                  Ubah nominal di atas jika saldo aktual berbeda untuk membuat transaksi selisih otomatis.
+                </p>
+              )}
+            </div>
+          )}
+          {walletModal.editing && walletBalanceDiff !== 0 && (
+            <div>
+              <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
+                Catatan Penyesuaian (Opsional)
+              </label>
+              <input
+                type="text"
+                value={wAdjustNote}
+                onChange={(e) => setWAdjustNote(e.target.value)}
+                placeholder="Penyesuaian saldo"
+                maxLength={240}
+                className="w-full rounded-xl border px-3 py-2.5 text-[13px] outline-none"
+                style={{
+                  backgroundColor: 'var(--v-surface-2)',
+                  borderColor: 'var(--v-hairline-strong)',
+                  color: 'var(--v-ink-primary)',
+                }}
+              />
+            </div>
+          )}
           <label className="flex items-center justify-between text-[12.5px]" style={{ color: 'var(--v-ink-primary)' }}>
             <span>Hitung ke Total Saldo Bersih</span>
             <input type="checkbox" checked={wInclude} onChange={(e) => setWInclude(e.target.checked)} className="h-4 w-4 accent-[var(--v-accent)]" />
@@ -693,7 +805,7 @@ export function PlansScreen() {
               className="h-11 flex-1 rounded-xl text-[13.5px] font-semibold"
               style={{ backgroundColor: 'var(--v-accent)', color: 'var(--v-accent-ink)' }}
             >
-              Simpan Dompet
+              {walletModal.editing && walletBalanceDiff !== 0 ? 'Simpan & Sesuaikan Saldo' : 'Simpan Dompet'}
             </button>
           </div>
         </form>

@@ -335,6 +335,136 @@ export async function saveWallet(
   return entity;
 }
 
+export interface ReconcileWalletResult {
+  wallet: Wallet;
+  adjustmentTransaction: Transaction | null;
+  diff: number;
+}
+
+export async function updateWalletWithReconciliation(
+  input: {
+    id: string;
+    name: string;
+    type: Wallet['type'];
+    targetBalance?: number;
+    adjustmentNote?: string;
+    includeInTotal?: boolean;
+    isArchived?: boolean;
+    icon?: string;
+    sortOrder?: number;
+  },
+  database: VeridgerDatabase = db,
+): Promise<ReconcileWalletResult> {
+  const existing = await database.wallets.get(input.id);
+  if (!existing || existing.deletedAt) {
+    throw new Error('Dompet tidak ditemukan.');
+  }
+
+  const now = new Date().toISOString();
+  const nextName = input.name.trim();
+  const nextIncludeInTotal = input.includeInTotal ?? existing.includeInTotal;
+  const nextIsArchived = input.isArchived ?? existing.isArchived;
+  const nextIcon = input.icon ?? existing.icon;
+  const nextSortOrder = input.sortOrder ?? existing.sortOrder;
+
+  const metadataChanged =
+    nextName !== existing.name ||
+    input.type !== existing.type ||
+    nextIncludeInTotal !== existing.includeInTotal ||
+    nextIsArchived !== existing.isArchived ||
+    nextIcon !== existing.icon ||
+    nextSortOrder !== existing.sortOrder;
+
+  const updatedWallet: Wallet = metadataChanged
+    ? {
+        ...existing,
+        name: nextName,
+        type: input.type,
+        includeInTotal: nextIncludeInTotal,
+        isArchived: nextIsArchived,
+        icon: nextIcon,
+        sortOrder: nextSortOrder,
+        updatedAt: now,
+        deletedAt: null,
+      }
+    : existing;
+
+  let adjustmentTransaction: Transaction | null = null;
+  let diff = 0;
+
+  await database.transaction(
+    'rw',
+    [database.wallets, database.transactions, database.syncQueue],
+    async () => {
+      if (metadataChanged) {
+        await database.wallets.put(updatedWallet);
+        await enqueueInTx(
+          database,
+          'wallets',
+          updatedWallet.id,
+          'upsert',
+          updatedWallet,
+          `Dompet: ${updatedWallet.name}`,
+          now,
+        );
+      }
+
+      if (input.targetBalance !== undefined) {
+        const activeTransactions = await database.transactions
+          .filter((tx) => !tx.deletedAt)
+          .toArray();
+        const currentBalance =
+          computeWalletBalances([existing], activeTransactions).get(existing.id) ??
+          existing.initialBalance;
+        diff = Math.round(input.targetBalance) - currentBalance;
+
+        if (diff !== 0) {
+          const isIncrease = diff > 0;
+          const absDiff = Math.abs(diff);
+          const note = (input.adjustmentNote?.trim() || 'Penyesuaian saldo').slice(0, 240);
+
+          adjustmentTransaction = {
+            id: createUuid(),
+            type: isIncrease ? 'income' : 'expense',
+            amount: absDiff,
+            walletId: updatedWallet.id,
+            toWalletId: null,
+            adminFee: 0,
+            categoryId: isIncrease ? 'cat-inc-other' : 'cat-exp-other',
+            note,
+            occurredAt: now,
+            source: 'adjustment',
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+          };
+
+          await database.transactions.put(adjustmentTransaction);
+          await enqueueInTx(
+            database,
+            'transactions',
+            adjustmentTransaction.id,
+            'upsert',
+            adjustmentTransaction,
+            `${note} (${updatedWallet.name}) · ${isIncrease ? '+' : '-'}${formatIdr(absDiff)}`,
+            now,
+          );
+        }
+      }
+    },
+  );
+
+  if (metadataChanged || adjustmentTransaction) {
+    emitMutation();
+  }
+
+  return {
+    wallet: updatedWallet,
+    adjustmentTransaction,
+    diff,
+  };
+}
+
 export async function deleteWallet(id: string, database: VeridgerDatabase = db): Promise<void> {
   const existing = await database.wallets.get(id);
   if (!existing) return;
