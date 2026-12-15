@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Mic, Trash2 } from 'lucide-react';
-import { toLocalDateKey, type Transaction } from '@veridger/shared';
+import { toLocalDateKey, type Debt, type Transaction } from '@veridger/shared';
 import { db } from '../../db/database';
-import { deleteTransaction, saveTransaction } from '../../db/repository';
+import { deleteTransaction, saveDebt, saveTransaction } from '../../db/repository';
 import { triggerHaptic } from '../../platform/runtime';
-import { useApp } from '../../store/AppContext';
+import { useApp, type TransactionSheetType } from '../../store/AppContext';
 import { AmountInput } from '../../components/AmountInput';
 import { BottomSheet } from '../../components/BottomSheet';
 import { DomainIcon } from '../../components/DomainIcon';
@@ -22,7 +22,7 @@ export function TransactionSheet() {
   const wallets = useLiveQuery(() => db.wallets.filter((w) => !w.deletedAt && !w.isArchived).sortBy('sortOrder'), []) ?? [];
   const categories = useLiveQuery(() => db.categories.filter((c) => !c.deletedAt).toArray(), []) ?? [];
 
-  const [type, setType] = useState<Transaction['type']>('expense');
+  const [type, setType] = useState<TransactionSheetType>('expense');
   const [amount, setAmount] = useState(0);
   const [walletId, setWalletId] = useState('');
   const [toWalletId, setToWalletId] = useState('');
@@ -30,6 +30,10 @@ export function TransactionSheet() {
   const [categoryId, setCategoryId] = useState('');
   const [occurredAtLocal, setOccurredAtLocal] = useState('');
   const [note, setNote] = useState('');
+  const [debtType, setDebtType] = useState<Debt['type']>('payable');
+  const [debtPerson, setDebtPerson] = useState('');
+  const [debtDueDate, setDebtDueDate] = useState('');
+  const [debtRecordWallet, setDebtRecordWallet] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const filteredCategories = useMemo(() => {
@@ -76,11 +80,15 @@ export function TransactionSheet() {
         setOccurredAtLocal(toLocalDateTimeInputValue(new Date().toISOString()));
       }
       setNote('');
+      setDebtType('payable');
+      setDebtPerson('');
+      setDebtDueDate('');
+      setDebtRecordWallet(true);
     }
   }, [txSheet.open, txSheet.editing, txSheet.presetDateKey, txSheet.presetType, wallets.length, categories.length]);
 
   useEffect(() => {
-    if (type !== 'transfer' && filteredCategories.length > 0) {
+    if (type !== 'transfer' && type !== 'debt' && filteredCategories.length > 0) {
       const valid = filteredCategories.some((c) => c.id === categoryId);
       if (!valid) setCategoryId(filteredCategories[0].id);
     }
@@ -92,6 +100,44 @@ export function TransactionSheet() {
       showToast({ message: 'Masukkan nominal lebih dari Rp 0.', tone: 'error' });
       return;
     }
+
+    if (type === 'debt') {
+      if (!debtPerson.trim()) {
+        showToast({ message: 'Masukkan nama orang atau pihak terkait.', tone: 'error' });
+        return;
+      }
+      if (debtRecordWallet && !walletId) {
+        showToast({ message: 'Pilih dompet terlebih dahulu.', tone: 'error' });
+        return;
+      }
+
+      setSaving(true);
+      try {
+        const iso = occurredAtLocal ? new Date(occurredAtLocal).toISOString() : new Date().toISOString();
+        await saveDebt({
+          type: debtType,
+          personName: debtPerson,
+          totalAmount: amount,
+          dueDate: debtDueDate || null,
+          note,
+          walletId: debtRecordWallet ? walletId : null,
+          occurredAt: iso,
+        });
+        triggerHaptic('success');
+        const label = debtType === 'payable' ? 'Utang' : 'Piutang';
+        showToast({
+          message: debtRecordWallet
+            ? `${label} tercatat & saldo dompet diperbarui.`
+            : `${label} tercatat di menu Rencana → Utang.`,
+          tone: 'success',
+        });
+        closeTxSheet();
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     if (!walletId) {
       showToast({ message: 'Pilih dompet terlebih dahulu.', tone: 'error' });
       return;
@@ -167,15 +213,22 @@ export function TransactionSheet() {
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Segmented Transaction Type */}
         <div
-          className="grid grid-cols-3 gap-1 rounded-xl p-1"
+          className={txSheet.editing ? 'grid grid-cols-3 gap-1 rounded-xl p-1' : 'grid grid-cols-4 gap-1 rounded-xl p-1'}
           style={{ backgroundColor: 'var(--v-surface-2)' }}
         >
           {(
-            [
-              { id: 'expense', label: 'Pengeluaran' },
-              { id: 'income', label: 'Pemasukan' },
-              { id: 'transfer', label: 'Transfer' },
-            ] as const
+            txSheet.editing
+              ? ([
+                  { id: 'expense', label: 'Pengeluaran' },
+                  { id: 'income', label: 'Pemasukan' },
+                  { id: 'transfer', label: 'Transfer' },
+                ] as const)
+              : ([
+                  { id: 'expense', label: 'Pengeluaran' },
+                  { id: 'income', label: 'Pemasukan' },
+                  { id: 'transfer', label: 'Transfer' },
+                  { id: 'debt', label: 'Utang' },
+                ] as const)
           ).map((item) => {
             const active = type === item.id;
             return (
@@ -183,7 +236,7 @@ export function TransactionSheet() {
                 key={item.id}
                 type="button"
                 onClick={() => setType(item.id)}
-                className="rounded-lg py-2 text-[12px] font-semibold transition-all"
+                className="rounded-lg py-2 text-[11.5px] font-semibold transition-all"
                 style={{
                   backgroundColor: active ? 'var(--v-surface-1)' : 'transparent',
                   color: active
@@ -191,7 +244,9 @@ export function TransactionSheet() {
                       ? 'var(--v-expense)'
                       : item.id === 'income'
                         ? 'var(--v-income)'
-                        : 'var(--v-ink-primary)'
+                        : item.id === 'debt'
+                          ? 'var(--v-accent)'
+                          : 'var(--v-ink-primary)'
                     : 'var(--v-ink-muted)',
                   boxShadow: active ? '0 1px 3px rgba(0,0,0,0.08)' : undefined,
                 }}
@@ -202,41 +257,117 @@ export function TransactionSheet() {
           })}
         </div>
 
-        {/* Amount */}
-        <AmountInput value={amount} onChange={setAmount} autoFocus={!txSheet.editing} />
-
-        {/* Wallets */}
-        <div className={type === 'transfer' ? 'grid grid-cols-2 gap-2.5' : ''}>
-          <div>
-            <label className="mb-1.5 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
-              {type === 'transfer' ? 'Dari Dompet' : 'Dompet / Rekening'}
-            </label>
-            <select
-              value={walletId}
-              onChange={(e) => setWalletId(e.target.value)}
-              className="w-full rounded-xl border px-3 py-2.5 text-[13px] font-medium outline-none"
-              style={{
-                backgroundColor: 'var(--v-surface-2)',
-                borderColor: 'var(--v-hairline-strong)',
-                color: 'var(--v-ink-primary)',
-              }}
+        {/* Debt / Receivable Sub-type */}
+        {type === 'debt' && (
+          <div className="space-y-3">
+            <div
+              className="grid grid-cols-2 gap-1 rounded-xl p-1"
+              style={{ backgroundColor: 'var(--v-surface-2)' }}
             >
-              {wallets.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-          </div>
+              {(
+                [
+                  { id: 'payable', label: 'Saya Berutang (Utang)' },
+                  { id: 'receivable', label: 'Orang Berutang (Piutang)' },
+                ] as const
+              ).map((opt) => {
+                const active = debtType === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setDebtType(opt.id)}
+                    className="rounded-lg py-2 text-[11.5px] font-semibold transition-all"
+                    style={{
+                      backgroundColor: active ? 'var(--v-surface-1)' : 'transparent',
+                      color: active
+                        ? opt.id === 'payable'
+                          ? 'var(--v-expense)'
+                          : 'var(--v-income)'
+                        : 'var(--v-ink-muted)',
+                      boxShadow: active ? '0 1px 3px rgba(0,0,0,0.08)' : undefined,
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
 
-          {type === 'transfer' && (
             <div>
               <label className="mb-1.5 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
-                Ke Dompet
+                Nama Orang / Pihak Terkait
+              </label>
+              <input
+                type="text"
+                required
+                value={debtPerson}
+                onChange={(e) => setDebtPerson(e.target.value)}
+                placeholder="Mis. Budi, Toko Sinar, Rekan Kantor..."
+                maxLength={80}
+                className="w-full rounded-xl border px-3.5 py-2.5 text-[13px] outline-none"
+                style={{
+                  backgroundColor: 'var(--v-surface-2)',
+                  borderColor: 'var(--v-hairline-strong)',
+                  color: 'var(--v-ink-primary)',
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Amount */}
+        <AmountInput value={amount} onChange={setAmount} autoFocus={!txSheet.editing && type !== 'debt'} />
+
+        {/* Wallets */}
+        {type === 'debt' ? (
+          <div className="space-y-2.5">
+            <label className="flex items-center justify-between text-[12.5px]" style={{ color: 'var(--v-ink-primary)' }}>
+              <span>Catat mutasi ke saldo dompet</span>
+              <input
+                type="checkbox"
+                checked={debtRecordWallet}
+                onChange={(e) => setDebtRecordWallet(e.target.checked)}
+                className="h-4 w-4 accent-[var(--v-accent)]"
+              />
+            </label>
+            {debtRecordWallet && (
+              <div>
+                <label className="mb-1.5 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
+                  {debtType === 'payable' ? 'Masuk ke Dompet / Rekening' : 'Keluar dari Dompet / Rekening'}
+                </label>
+                <select
+                  value={walletId}
+                  onChange={(e) => setWalletId(e.target.value)}
+                  className="w-full rounded-xl border px-3 py-2.5 text-[13px] font-medium outline-none"
+                  style={{
+                    backgroundColor: 'var(--v-surface-2)',
+                    borderColor: 'var(--v-hairline-strong)',
+                    color: 'var(--v-ink-primary)',
+                  }}
+                >
+                  {wallets.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1.5 text-[11px] leading-snug" style={{ color: 'var(--v-ink-muted)' }}>
+                  {debtType === 'payable'
+                    ? 'Saldo dompet bertambah (uang pinjaman masuk) dan tagihan tercatat di Rencana → Utang.'
+                    : 'Saldo dompet berkurang (uang dipinjamkan) dan piutang tercatat di Rencana → Utang.'}
+                </p>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className={type === 'transfer' ? 'grid grid-cols-2 gap-2.5' : ''}>
+            <div>
+              <label className="mb-1.5 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
+                {type === 'transfer' ? 'Dari Dompet' : 'Dompet / Rekening'}
               </label>
               <select
-                value={toWalletId}
-                onChange={(e) => setToWalletId(e.target.value)}
+                value={walletId}
+                onChange={(e) => setWalletId(e.target.value)}
                 className="w-full rounded-xl border px-3 py-2.5 text-[13px] font-medium outline-none"
                 style={{
                   backgroundColor: 'var(--v-surface-2)',
@@ -251,8 +382,32 @@ export function TransactionSheet() {
                 ))}
               </select>
             </div>
-          )}
-        </div>
+
+            {type === 'transfer' && (
+              <div>
+                <label className="mb-1.5 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
+                  Ke Dompet
+                </label>
+                <select
+                  value={toWalletId}
+                  onChange={(e) => setToWalletId(e.target.value)}
+                  className="w-full rounded-xl border px-3 py-2.5 text-[13px] font-medium outline-none"
+                  style={{
+                    backgroundColor: 'var(--v-surface-2)',
+                    borderColor: 'var(--v-hairline-strong)',
+                    color: 'var(--v-ink-primary)',
+                  }}
+                >
+                  {wallets.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
 
         {type === 'transfer' && (
           <AmountInput
@@ -264,7 +419,7 @@ export function TransactionSheet() {
         )}
 
         {/* Categories */}
-        {type !== 'transfer' && (
+        {type !== 'transfer' && type !== 'debt' && (
           <div>
             <label className="mb-1.5 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
               Kategori
@@ -322,6 +477,25 @@ export function TransactionSheet() {
             />
           </div>
 
+          {type === 'debt' && (
+            <div>
+              <label className="mb-1.5 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
+                Jatuh Tempo (Opsional)
+              </label>
+              <input
+                type="date"
+                value={debtDueDate}
+                onChange={(e) => setDebtDueDate(e.target.value)}
+                className="font-mono-num w-full rounded-xl border px-3 py-2.5 text-[13px] outline-none"
+                style={{
+                  backgroundColor: 'var(--v-surface-2)',
+                  borderColor: 'var(--v-hairline-strong)',
+                  color: 'var(--v-ink-primary)',
+                }}
+              />
+            </div>
+          )}
+
           <div>
             <label className="mb-1.5 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
               Catatan
@@ -330,7 +504,11 @@ export function TransactionSheet() {
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Mis. Makan siang nasi padang, isi bensin..."
+              placeholder={
+                type === 'debt'
+                  ? 'Mis. Pinjam buat bayar servis motor...'
+                  : 'Mis. Makan siang nasi padang, isi bensin...'
+              }
               maxLength={240}
               className="w-full rounded-xl border px-3.5 py-2.5 text-[13px] outline-none"
               style={{
@@ -369,7 +547,15 @@ export function TransactionSheet() {
               color: 'var(--v-accent-ink)',
             }}
           >
-            {saving ? 'Menyimpan...' : txSheet.editing ? 'Simpan Perubahan' : 'Simpan Transaksi'}
+            {saving
+              ? 'Menyimpan...'
+              : txSheet.editing
+                ? 'Simpan Perubahan'
+                : type === 'debt'
+                  ? debtType === 'payable'
+                    ? 'Simpan Utang'
+                    : 'Simpan Piutang'
+                  : 'Simpan Transaksi'}
           </button>
         </div>
       </form>

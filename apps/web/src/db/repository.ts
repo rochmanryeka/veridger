@@ -682,6 +682,8 @@ export async function saveDebt(
     totalAmount: number;
     dueDate?: string | null;
     note?: string;
+    walletId?: string | null;
+    occurredAt?: string;
   },
   database: VeridgerDatabase = db,
 ): Promise<Debt> {
@@ -704,18 +706,49 @@ export async function saveDebt(
     deletedAt: null,
   };
 
-  await database.transaction('rw', [database.debts, database.syncQueue], async () => {
-    await database.debts.put(entity);
-    await enqueueInTx(
-      database,
-      'debts',
-      entity.id,
-      'upsert',
-      entity,
-      `${entity.type === 'payable' ? 'Utang' : 'Piutang'}: ${entity.personName}`,
-      now,
-    );
-  });
+  const shouldRecordInitialTx = !existing && Boolean(input.walletId);
+
+  await database.transaction(
+    'rw',
+    [database.debts, database.transactions, database.syncQueue],
+    async () => {
+      await database.debts.put(entity);
+      await enqueueInTx(
+        database,
+        'debts',
+        entity.id,
+        'upsert',
+        entity,
+        `${entity.type === 'payable' ? 'Utang' : 'Piutang'}: ${entity.personName}`,
+        now,
+      );
+
+      if (shouldRecordInitialTx && input.walletId) {
+        const prefix =
+          entity.type === 'payable'
+            ? `Utang dari ${entity.personName}`
+            : `Piutang ke ${entity.personName}`;
+        const txNote = (entity.note ? `${prefix} (${entity.note})` : prefix).slice(0, 240);
+        const tx: Transaction = {
+          id: createUuid(),
+          type: entity.type === 'payable' ? 'income' : 'expense',
+          amount: totalAmount,
+          walletId: input.walletId,
+          toWalletId: null,
+          adminFee: 0,
+          categoryId: entity.type === 'payable' ? 'cat-inc-other' : 'cat-exp-other',
+          note: txNote,
+          occurredAt: input.occurredAt ?? now,
+          source: 'debt',
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+        };
+        await database.transactions.put(tx);
+        await enqueueInTx(database, 'transactions', tx.id, 'upsert', tx, tx.note, now);
+      }
+    },
+  );
   emitMutation();
   return entity;
 }

@@ -136,6 +136,7 @@ export function PlansScreen() {
   const [dAmount, setDAmount] = useState(0);
   const [dDueDate, setDDueDate] = useState('');
   const [dNote, setDNote] = useState('');
+  const [dWalletId, setDWalletId] = useState('');
 
   const [payDebtModal, setPayDebtModal] = useState<Debt | null>(null);
   const [payAmount, setPayAmount] = useState(0);
@@ -274,14 +275,21 @@ export function PlansScreen() {
       totalAmount: dAmount,
       dueDate: dDueDate || null,
       note: dNote,
+      walletId: dWalletId || null,
     });
     triggerHaptic('success');
-    showToast({ message: 'Catatan utang/piutang disimpan.', tone: 'success' });
+    showToast({
+      message: dWalletId
+        ? 'Catatan utang/piutang disimpan & saldo dompet diperbarui.'
+        : 'Catatan utang/piutang disimpan.',
+      tone: 'success',
+    });
     setDebtModalOpen(false);
     setDPerson('');
     setDAmount(0);
     setDDueDate('');
     setDNote('');
+    setDWalletId('');
   };
 
   const handlePayDebt = async (e: React.FormEvent) => {
@@ -937,6 +945,24 @@ export function PlansScreen() {
             style={{ backgroundColor: 'var(--v-surface-2)', borderColor: 'var(--v-hairline-strong)', color: 'var(--v-ink-primary)' }}
           />
           <AmountInput label="Nominal Total" value={dAmount} onChange={setDAmount} quickChips={[50000, 100000, 500000]} />
+          <div>
+            <label className="mb-1 block text-[11.5px] font-medium" style={{ color: 'var(--v-ink-secondary)' }}>
+              Dompet Terkait (Opsional)
+            </label>
+            <select
+              value={dWalletId}
+              onChange={(e) => setDWalletId(e.target.value)}
+              className="w-full rounded-xl border px-3 py-2.5 text-[13px] outline-none"
+              style={{ backgroundColor: 'var(--v-surface-2)', borderColor: 'var(--v-hairline-strong)', color: 'var(--v-ink-primary)' }}
+            >
+              <option value="">Tidak perlu catat ke dompet</option>
+              {wallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
           <input
             type="date"
             value={dDueDate}
