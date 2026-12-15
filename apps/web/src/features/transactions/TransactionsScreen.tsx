@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  HandCoins,
   List,
   Mic,
   Search,
@@ -313,6 +314,13 @@ export function TransactionsScreen() {
                                   {tx.note || cat?.name || 'Transfer'}
                                 </span>
                                 {tx.source === 'voice' && <Mic size={10.5} style={{ color: 'var(--v-accent)' }} />}
+                                {tx.source === 'debt' && (
+                                  <HandCoins
+                                    size={10.5}
+                                    style={{ color: 'var(--v-accent)' }}
+                                    aria-label="Utang / Piutang"
+                                  />
+                                )}
                                 {tx.source === 'adjustment' && (
                                   <SlidersHorizontal
                                     size={10.5}

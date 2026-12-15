@@ -26,11 +26,13 @@ export interface ToastNotice {
   onAction?: () => void;
 }
 
+export type TransactionSheetType = Transaction['type'] | 'debt';
+
 export interface TransactionSheetState {
   open: boolean;
   editing: Transaction | null;
   presetDateKey?: string | null;
-  presetType?: Transaction['type'];
+  presetType?: TransactionSheetType;
 }
 
 interface AppContextValue {
@@ -57,7 +59,7 @@ interface AppContextValue {
   refreshCapabilities: () => Promise<void>;
   syncSnapshot: SyncSnapshot;
   txSheet: TransactionSheetState;
-  openNewTransaction: (opts?: { presetDateKey?: string | null; presetType?: Transaction['type'] }) => void;
+  openNewTransaction: (opts?: { presetDateKey?: string | null; presetType?: TransactionSheetType }) => void;
   openEditTransaction: (tx: Transaction) => void;
   closeTxSheet: () => void;
   voiceSheetOpen: boolean;
@@ -330,7 +332,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const openNewTransaction = useCallback(
-    (opts?: { presetDateKey?: string | null; presetType?: Transaction['type'] }) => {
+    (opts?: { presetDateKey?: string | null; presetType?: TransactionSheetType }) => {
       setTxSheet({
         open: true,
         editing: null,

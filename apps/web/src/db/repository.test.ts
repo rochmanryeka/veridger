@@ -4,6 +4,8 @@ import { VeridgerDatabase } from './database';
 import {
   computeWalletBalances,
   ensureSeeded,
+  recordDebtPayment,
+  saveDebt,
   saveTransaction,
   saveWallet,
   updateWalletWithReconciliation,
@@ -151,6 +153,97 @@ describe('@veridger/web wallet reconciliation', () => {
     const queue = await testDb.syncQueue.toArray();
     expect(queue).toHaveLength(1);
     expect(queue[0]?.entityType).toBe('wallets');
+
+    await testDb.delete();
+  });
+});
+
+describe('@veridger/web debt & receivable wallet recording', () => {
+  it('records payable debt as income transaction on wallet and balances out when settled', async () => {
+    const testDb = new VeridgerDatabase(`veridger_debt_test_${Date.now()}_1`);
+    await ensureSeeded(testDb);
+
+    const wallet = await saveWallet(
+      { name: 'Dompet Tunai', type: 'cash', initialBalance: 500_000 },
+      testDb,
+    );
+    await testDb.syncQueue.clear();
+
+    const debt = await saveDebt(
+      {
+        type: 'payable',
+        personName: 'Budi',
+        totalAmount: 200_000,
+        note: 'Pinjam servis motor',
+        walletId: wallet.id,
+        occurredAt: '2026-12-15T10:00:00.000Z',
+      },
+      testDb,
+    );
+
+    const txsAfterCreate = await testDb.transactions.toArray();
+    expect(txsAfterCreate).toHaveLength(1);
+    expect(txsAfterCreate[0]?.type).toBe('income');
+    expect(txsAfterCreate[0]?.amount).toBe(200_000);
+    expect(txsAfterCreate[0]?.source).toBe('debt');
+    expect(txsAfterCreate[0]?.note).toBe('Utang dari Budi (Pinjam servis motor)');
+
+    const balancesAfterBorrow = computeWalletBalances(await testDb.wallets.toArray(), txsAfterCreate);
+    expect(balancesAfterBorrow.get(wallet.id)).toBe(700_000);
+
+    const queue = await testDb.syncQueue.toArray();
+    expect(queue.map((q) => q.entityType).sort()).toEqual(['debts', 'transactions']);
+
+    // Settling the debt subtracts 200,000 back from wallet -> net 500,000
+    await recordDebtPayment({ debtId: debt.id, amount: 200_000, walletId: wallet.id }, testDb);
+    const balancesAfterSettle = computeWalletBalances(
+      await testDb.wallets.toArray(),
+      await testDb.transactions.toArray(),
+    );
+    expect(balancesAfterSettle.get(wallet.id)).toBe(500_000);
+
+    await testDb.delete();
+  });
+
+  it('records receivable debt as expense transaction on wallet and skips tx when walletId is null', async () => {
+    const testDb = new VeridgerDatabase(`veridger_debt_test_${Date.now()}_2`);
+    await ensureSeeded(testDb);
+
+    const wallet = await saveWallet(
+      { name: 'BCA', type: 'bank', initialBalance: 1_000_000 },
+      testDb,
+    );
+
+    await saveDebt(
+      {
+        type: 'receivable',
+        personName: 'Siti',
+        totalAmount: 150_000,
+        walletId: wallet.id,
+        occurredAt: '2026-12-15T11:00:00.000Z',
+      },
+      testDb,
+    );
+
+    await saveDebt(
+      {
+        type: 'payable',
+        personName: 'Andi',
+        totalAmount: 50_000,
+        walletId: null,
+      },
+      testDb,
+    );
+
+    const txs = await testDb.transactions.toArray();
+    expect(txs).toHaveLength(1);
+    expect(txs[0]?.type).toBe('expense');
+    expect(txs[0]?.amount).toBe(150_000);
+    expect(txs[0]?.note).toBe('Piutang ke Siti');
+
+    const balances = computeWalletBalances(await testDb.wallets.toArray(), txs);
+    expect(balances.get(wallet.id)).toBe(850_000);
+    expect(await testDb.debts.count()).toBe(2);
 
     await testDb.delete();
   });
