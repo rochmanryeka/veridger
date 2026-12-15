@@ -52,7 +52,7 @@ export const transactionSchema = z.object({
   categoryId: uuidSchema.nullable().default(null),
   note: z.string().trim().max(240).default(''),
   occurredAt: isoDateTimeSchema,
-  source: z.enum(['manual', 'voice', 'adjustment', 'savings', 'debt']).default('manual'),
+  source: z.enum(['manual', 'voice', 'receipt', 'adjustment', 'savings', 'debt']).default('manual'),
 });
 export type Transaction = z.infer<typeof transactionSchema>;
 

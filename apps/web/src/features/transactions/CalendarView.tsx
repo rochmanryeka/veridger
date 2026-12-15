@@ -6,6 +6,7 @@ import {
   Flame,
   Mic,
   Plus,
+  ScanLine,
 } from 'lucide-react';
 import {
   formatDayHeadingId,
@@ -341,6 +342,9 @@ export function CalendarView({
                             {tx.note || cat?.name || 'Transfer'}
                           </span>
                           {tx.source === 'voice' && <Mic size={10.5} style={{ color: 'var(--v-accent)' }} />}
+                          {tx.source === 'receipt' && (
+                            <ScanLine size={10.5} style={{ color: 'var(--v-accent)' }} aria-label="Dicatat via scan struk" />
+                          )}
                         </div>
                         <div className="truncate text-[11px]" style={{ color: 'var(--v-ink-muted)' }}>
                           {tx.type === 'transfer'

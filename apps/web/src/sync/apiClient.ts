@@ -1,5 +1,6 @@
 import type {
   AuthSessionResponse,
+  ReceiptParseRequest,
   SyncPullResponse,
   SyncPushRequest,
   SyncPushResponse,
@@ -175,6 +176,24 @@ export async function requestServerVoiceParse(req: VoiceParseRequest): Promise<V
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
     throw new ApiHttpError(res.status, err.error || 'Gagal memproses suara di server AI.');
+  }
+  return (await res.json()) as VoiceParseResponse;
+}
+
+export async function requestServerReceiptParse(req: ReceiptParseRequest): Promise<VoiceParseResponse> {
+  const session = loadStoredSession();
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (session?.accessToken) {
+    headers.Authorization = `Bearer ${session.accessToken}`;
+  }
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/ai/parse-receipt`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(req),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+    throw new ApiHttpError(res.status, err.error || 'Gagal memindai foto struk di server AI.');
   }
   return (await res.json()) as VoiceParseResponse;
 }

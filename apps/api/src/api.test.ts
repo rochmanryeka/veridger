@@ -454,6 +454,90 @@ describe('@veridger/api HTTP integration', () => {
     expect(aiJson.items[0].walletId).toBe('wallet-bank-jago');
   });
 
+  it('parses a receipt image via /api/v1/ai/parse-receipt using Gemini multimodal input', async () => {
+    const store = new MemoryApiStore();
+    let capturedImageMime: string | undefined;
+    let capturedImageData: string | undefined;
+
+    const mockedApp = createApp({
+      store,
+      config,
+      geminiRunner: async ({ image }) => {
+        capturedImageMime = image?.mimeType;
+        capturedImageData = image?.data;
+        return JSON.stringify({
+          transcript: 'Indomaret · Kopi, Roti, Air Mineral · Total Rp 42.500 (QRIS Bank Jago)',
+          items: [
+            {
+              type: 'expense',
+              amount: 42500,
+              dateOffsetDays: 0,
+              explicitDate: '2026-12-14',
+              categoryName: 'Makan & Minum',
+              walletName: 'Bank Jago',
+              note: 'Indomaret — Kopi, Roti, Air Mineral',
+              confidence: 0.94,
+            },
+          ],
+        });
+      },
+    });
+
+    const sampleBase64 = Buffer.from('fake-jpeg-receipt-bytes-for-unit-test').toString('base64');
+    const res = await mockedApp.request('/api/v1/ai/parse-receipt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64: sampleBase64,
+        mimeType: 'image/jpeg',
+        hintText: 'bayar pakai Bank Jago',
+        referenceIso: '2026-12-15T14:00:00+07:00',
+        wallets: [
+          { id: 'wallet-cash-default', name: 'Dompet Tunai', type: 'cash' },
+          { id: 'wallet-bank-jago', name: 'Bank Jago', type: 'bank' },
+        ],
+        categories: [{ id: 'cat-exp-food', name: 'Makan & Minum', type: 'expense' }],
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(capturedImageMime).toBe('image/jpeg');
+    expect(capturedImageData).toBe(sampleBase64);
+
+    const json = await res.json();
+    expect(json.engine).toBe('gemini');
+    expect(json.items).toHaveLength(1);
+    expect(json.items[0].amount).toBe(42500);
+    expect(json.items[0].walletId).toBe('wallet-bank-jago');
+    expect(json.items[0].categoryId).toBe('cat-exp-food');
+    expect(json.items[0].dateLabel).toBe('2026-12-14');
+    expect(json.items[0].note).toContain('Indomaret');
+  });
+
+  it('returns graceful warning on /api/v1/ai/parse-receipt when GEMINI_API_KEY is missing', async () => {
+    const store = new MemoryApiStore();
+    const unconfiguredApp = createApp({
+      store,
+      config: { ...config, geminiApiKey: '' },
+    });
+
+    const sampleBase64 = Buffer.from('fake-jpeg-receipt-bytes-for-unit-test').toString('base64');
+    const res = await unconfiguredApp.request('/api/v1/ai/parse-receipt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64: sampleBase64,
+        mimeType: 'image/jpeg',
+        referenceIso: '2026-12-15T14:00:00+07:00',
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.items).toHaveLength(0);
+    expect(json.warning).toMatch(/GEMINI_API_KEY/);
+  });
+
   it('rejects missing or default JWT_SECRET in production runtime', () => {
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/JWT_SECRET/);
     expect(() =>
