@@ -17,6 +17,7 @@ import { syncEngine, type SyncSnapshot } from '../sync/syncEngine';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type AppTab = 'home' | 'transactions' | 'reports' | 'plans';
 export type TransactionsViewMode = 'list' | 'calendar';
+export type AiCaptureMode = 'voice' | 'receipt';
 
 export interface ToastNotice {
   id: number;
@@ -63,7 +64,9 @@ interface AppContextValue {
   openEditTransaction: (tx: Transaction) => void;
   closeTxSheet: () => void;
   voiceSheetOpen: boolean;
-  openVoiceSheet: () => void;
+  voiceSheetMode: AiCaptureMode;
+  setVoiceSheetMode: (mode: AiCaptureMode) => void;
+  openVoiceSheet: (mode?: AiCaptureMode) => void;
   closeVoiceSheet: () => void;
   syncSheetOpen: boolean;
   openSyncSheet: () => void;
@@ -130,6 +133,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [txSheet, setTxSheet] = useState<TransactionSheetState>({ open: false, editing: null });
   const [voiceSheetOpen, setVoiceSheetOpen] = useState(false);
+  const [voiceSheetMode, setVoiceSheetMode] = useState<AiCaptureMode>('voice');
   const [syncSheetOpen, setSyncSheetOpen] = useState(false);
   const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
   const [toast, setToast] = useState<ToastNotice | null>(null);
@@ -378,7 +382,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       openEditTransaction,
       closeTxSheet,
       voiceSheetOpen,
-      openVoiceSheet: () => setVoiceSheetOpen(true),
+      voiceSheetMode,
+      setVoiceSheetMode,
+      openVoiceSheet: (mode: AiCaptureMode = 'voice') => {
+        setVoiceSheetMode(mode);
+        setVoiceSheetOpen(true);
+      },
       closeVoiceSheet: () => setVoiceSheetOpen(false),
       syncSheetOpen,
       openSyncSheet: () => setSyncSheetOpen(true),
@@ -415,6 +424,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       openEditTransaction,
       closeTxSheet,
       voiceSheetOpen,
+      voiceSheetMode,
       syncSheetOpen,
       settingsSheetOpen,
       toast,

@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Mic,
   Plus,
+  ScanLine,
   SlidersHorizontal,
 } from 'lucide-react';
 import {
@@ -222,11 +223,11 @@ export function HomeScreen() {
         </div>
       </section>
 
-      {/* Direct Voice AI & Calendar Pill Actions */}
+      {/* Direct Voice AI & Receipt Scan Pill Actions */}
       <section className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
-          onClick={openVoiceSheet}
+          onClick={() => openVoiceSheet('voice')}
           className="flex items-center justify-center gap-2 rounded-2xl px-3.5 py-3 text-[12.5px] font-bold text-white transition-transform active:scale-[0.98]"
           style={{
             background: 'var(--v-hero-gradient)',
@@ -239,12 +240,12 @@ export function HomeScreen() {
 
         <button
           type="button"
-          onClick={() => openCalendarForMonth(activeMonth)}
+          onClick={() => openVoiceSheet('receipt')}
           className="v-card flex items-center justify-center gap-2 rounded-2xl px-3.5 py-3 text-[12.5px] font-bold transition-transform active:scale-[0.98]"
           style={{ color: 'var(--v-ink-primary)' }}
         >
-          <CalendarDays size={15} strokeWidth={2} style={{ color: 'var(--v-accent)' }} />
-          <span>Lihat Kalender</span>
+          <ScanLine size={15} strokeWidth={2} style={{ color: 'var(--v-accent)' }} />
+          <span>Scan Struk</span>
         </button>
       </section>
 
@@ -404,7 +405,7 @@ export function HomeScreen() {
             <div className="mt-4 flex justify-center gap-2">
               <button
                 type="button"
-                onClick={openVoiceSheet}
+                onClick={() => openVoiceSheet('voice')}
                 className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-bold text-white"
                 style={{ background: 'var(--v-hero-gradient)' }}
               >
@@ -475,6 +476,9 @@ export function HomeScreen() {
                         </span>
                         {tx.source === 'voice' && (
                           <Mic size={11} style={{ color: 'var(--v-accent)' }} aria-label="Dicatat via suara" />
+                        )}
+                        {tx.source === 'receipt' && (
+                          <ScanLine size={11} style={{ color: 'var(--v-accent)' }} aria-label="Dicatat via scan struk" />
                         )}
                         {tx.source === 'adjustment' && (
                           <SlidersHorizontal

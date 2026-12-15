@@ -42,6 +42,27 @@ export const voiceParseRequestSchema = z
 
 export type VoiceParseRequest = z.infer<typeof voiceParseRequestSchema>;
 
+export const receiptMimeTypeSchema = z.enum([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+]);
+export type ReceiptMimeType = z.infer<typeof receiptMimeTypeSchema>;
+
+export const receiptParseRequestSchema = z.object({
+  imageBase64: z.string().min(32).max(12_000_000),
+  mimeType: receiptMimeTypeSchema.default('image/jpeg'),
+  hintText: z.string().trim().max(400).optional(),
+  referenceIso: z.string().min(10),
+  timezone: z.string().default('Asia/Jakarta'),
+  timezoneOffsetMinutes: z.number().int().min(-840).max(840).default(420),
+  wallets: z.array(voiceContextWalletSchema).default([]),
+  categories: z.array(voiceContextCategorySchema).default([]),
+});
+export type ReceiptParseRequest = z.infer<typeof receiptParseRequestSchema>;
+
 export const voiceParsedItemSchema = z.object({
   type: transactionTypeSchema,
   amount: z.number().int().positive(),

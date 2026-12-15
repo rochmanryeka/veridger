@@ -8,6 +8,7 @@ import {
   HandCoins,
   List,
   Mic,
+  ScanLine,
   Search,
   SlidersHorizontal,
   X,
@@ -316,6 +317,13 @@ export function TransactionsScreen() {
                                   {tx.note || cat?.name || 'Transfer'}
                                 </span>
                                 {tx.source === 'voice' && <Mic size={10.5} style={{ color: 'var(--v-accent)' }} />}
+                                {tx.source === 'receipt' && (
+                                  <ScanLine
+                                    size={10.5}
+                                    style={{ color: 'var(--v-accent)' }}
+                                    aria-label="Dicatat via scan struk"
+                                  />
+                                )}
                                 {tx.source === 'debt' && (
                                   <HandCoins
                                     size={10.5}
