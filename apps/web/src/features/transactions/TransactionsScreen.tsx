@@ -295,16 +295,18 @@ export function TransactionsScreen() {
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
                             <div
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
                               style={{
-                                backgroundColor: 'var(--v-surface-2)',
-                                color: tx.type === 'income' ? 'var(--v-income)' : 'var(--v-ink-primary)',
+                                backgroundColor:
+                                  tx.type === 'income' ? 'var(--v-income-soft)' : 'var(--v-surface-2)',
                               }}
                             >
                               {tx.type === 'transfer' ? (
-                                <ArrowLeftRight size={14} />
+                                <DomainIcon name="transfer" size={24} />
+                              ) : tx.source === 'debt' ? (
+                                <DomainIcon name="hand-coins" size={24} />
                               ) : (
-                                <DomainIcon name={cat?.icon ?? 'tag'} size={14} />
+                                <DomainIcon name={cat?.icon ?? 'tag'} size={24} />
                               )}
                             </div>
 

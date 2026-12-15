@@ -382,7 +382,7 @@ export function PlansScreen() {
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
                       style={{ backgroundColor: 'var(--v-accent-soft)', color: 'var(--v-accent)' }}
                     >
-                      <DomainIcon name={w.icon || walletTypeIconName(w.type)} size={16} />
+                      <DomainIcon name={w.icon || walletTypeIconName(w.type)} size={24} />
                     </div>
                     <div className="min-w-0">
                       <div className="truncate text-[13.5px] font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
@@ -449,7 +449,7 @@ export function PlansScreen() {
                   <div key={b.id} className="p-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <DomainIcon name={cat?.icon ?? 'tag'} size={15} />
+                        <DomainIcon name={cat?.icon ?? 'tag'} size={22} />
                         <span className="text-[13px] font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
                           {cat?.name ?? 'Kategori'}
                         </span>

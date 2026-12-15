@@ -24,6 +24,7 @@ import { downloadTextFile, getPlatformKind, isStandalonePwa } from '../../platfo
 import { syncEngine } from '../../sync/syncEngine';
 import { useApp, type ThemeMode } from '../../store/AppContext';
 import { BottomSheet } from '../../components/BottomSheet';
+import { DOMAIN_ICON_OPTIONS, DomainIcon } from '../../components/DomainIcon';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -53,6 +54,7 @@ export function SettingsSheet() {
   const [authLoading, setAuthLoading] = useState(false);
 
   const [newCatName, setNewCatName] = useState('');
+  const [newCatIcon, setNewCatIcon] = useState('tag');
   const [newCatType, setNewCatType] = useState<'expense' | 'income'>('expense');
 
   useEffect(() => {
@@ -140,8 +142,9 @@ export function SettingsSheet() {
   const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCatName.trim()) return;
-    await saveCategory({ name: newCatName, type: newCatType, icon: 'tag' });
+    await saveCategory({ name: newCatName, type: newCatType, icon: newCatIcon });
     setNewCatName('');
+    setNewCatIcon('tag');
     showToast({ message: 'Kategori kustom ditambahkan.', tone: 'success' });
   };
 
@@ -366,32 +369,55 @@ export function SettingsSheet() {
           <h3 className="text-[11.5px] font-semibold uppercase tracking-[0.05em]" style={{ color: 'var(--v-ink-secondary)' }}>
             Tambah Kategori Kustom
           </h3>
-          <form onSubmit={handleAddCategory} className="flex gap-1.5">
-            <select
-              value={newCatType}
-              onChange={(e) => setNewCatType(e.target.value as 'expense' | 'income')}
-              className="rounded-xl border px-2.5 py-2 text-[12px] outline-none"
-              style={{ backgroundColor: 'var(--v-surface-2)', borderColor: 'var(--v-hairline)', color: 'var(--v-ink-primary)' }}
-            >
-              <option value="expense">Keluar</option>
-              <option value="income">Masuk</option>
-            </select>
-            <input
-              type="text"
-              value={newCatName}
-              onChange={(e) => setNewCatName(e.target.value)}
-              placeholder="Nama kategori baru"
-              className="flex-1 rounded-xl border px-3 py-2 text-[12.5px] outline-none"
-              style={{ backgroundColor: 'var(--v-surface-2)', borderColor: 'var(--v-hairline)', color: 'var(--v-ink-primary)' }}
-            />
-            <button
-              type="submit"
-              aria-label="Tambah kategori"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-              style={{ backgroundColor: 'var(--v-accent)', color: 'var(--v-accent-ink)' }}
-            >
-              <Plus size={16} />
-            </button>
+          <form onSubmit={handleAddCategory} className="space-y-2.5">
+            <div className="flex gap-1.5">
+              <select
+                value={newCatType}
+                onChange={(e) => setNewCatType(e.target.value as 'expense' | 'income')}
+                className="rounded-xl border px-2.5 py-2 text-[12px] outline-none"
+                style={{ backgroundColor: 'var(--v-surface-2)', borderColor: 'var(--v-hairline)', color: 'var(--v-ink-primary)' }}
+              >
+                <option value="expense">Keluar</option>
+                <option value="income">Masuk</option>
+              </select>
+              <input
+                type="text"
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                placeholder="Nama kategori baru"
+                className="flex-1 rounded-xl border px-3 py-2 text-[12.5px] outline-none"
+                style={{ backgroundColor: 'var(--v-surface-2)', borderColor: 'var(--v-hairline)', color: 'var(--v-ink-primary)' }}
+              />
+              <button
+                type="submit"
+                aria-label="Tambah kategori"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                style={{ backgroundColor: 'var(--v-accent)', color: 'var(--v-accent-ink)' }}
+              >
+                <Plus size={16} />
+              </button>
+            </div>
+            <div className="grid grid-cols-6 gap-1.5">
+              {DOMAIN_ICON_OPTIONS.map((opt) => {
+                const selected = newCatIcon === opt.name;
+                return (
+                  <button
+                    key={opt.name}
+                    type="button"
+                    onClick={() => setNewCatIcon(opt.name)}
+                    title={opt.label}
+                    aria-label={`Pilih ikon ${opt.label}`}
+                    className="flex h-9 items-center justify-center rounded-xl border transition-colors"
+                    style={{
+                      backgroundColor: selected ? 'var(--v-accent-soft)' : 'var(--v-surface-2)',
+                      borderColor: selected ? 'var(--v-accent-border)' : 'var(--v-hairline)',
+                    }}
+                  >
+                    <DomainIcon name={opt.name} size={22} />
+                  </button>
+                );
+              })}
+            </div>
           </form>
         </section>
 
