@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { VeridgerDatabase } from './database';
 import {
   computeWalletBalances,
+  convertTransactionToNewDebt,
+  deleteTransaction,
   ensureSeeded,
+  linkOrUpdateDebtPaymentForTransaction,
   recordDebtPayment,
   saveDebt,
   saveTransaction,
@@ -244,6 +247,127 @@ describe('@veridger/web debt & receivable wallet recording', () => {
     const balances = computeWalletBalances(await testDb.wallets.toArray(), txs);
     expect(balances.get(wallet.id)).toBe(850_000);
     expect(await testDb.debts.count()).toBe(2);
+
+    await testDb.delete();
+  });
+
+  it('links existing transaction to Perencanaan debt, updates amount/target debt, and reverts on delete', async () => {
+    const testDb = new VeridgerDatabase(`veridger_debt_test_${Date.now()}_3`);
+    await ensureSeeded(testDb);
+
+    const wallet = await saveWallet(
+      { name: 'BCA', type: 'bank', initialBalance: 1_000_000 },
+      testDb,
+    );
+    const debtA = await saveDebt(
+      { type: 'payable', personName: 'Budi', totalAmount: 300_000, walletId: null },
+      testDb,
+    );
+    const debtB = await saveDebt(
+      { type: 'payable', personName: 'Citra', totalAmount: 250_000, walletId: null },
+      testDb,
+    );
+
+    // Existing regular expense transaction
+    const tx = await saveTransaction(
+      {
+        type: 'expense',
+        amount: 100_000,
+        walletId: wallet.id,
+        categoryId: 'cat-exp-other',
+        note: 'Transfer ke Budi',
+        occurredAt: '2026-12-15T09:00:00.000Z',
+      },
+      testDb,
+    );
+
+    // 1. Link existing tx to debtA (no duplicate tx)
+    await linkOrUpdateDebtPaymentForTransaction(
+      {
+        transactionId: tx.id,
+        debtId: debtA.id,
+        amount: 100_000,
+        walletId: wallet.id,
+        occurredAt: '2026-12-15T09:00:00.000Z',
+        note: 'Cicilan 1',
+      },
+      testDb,
+    );
+
+    expect(await testDb.transactions.count()).toBe(1);
+    const updatedTx = await testDb.transactions.get(tx.id);
+    expect(updatedTx?.source).toBe('debt');
+    expect(updatedTx?.note).toBe('Bayar utang ke Budi (Cicilan 1)');
+    expect((await testDb.debts.get(debtA.id))?.paidAmount).toBe(100_000);
+
+    // 2. Edit linked tx: change amount to 150,000 and switch to debtB
+    await linkOrUpdateDebtPaymentForTransaction(
+      {
+        transactionId: tx.id,
+        debtId: debtB.id,
+        amount: 150_000,
+        walletId: wallet.id,
+        occurredAt: '2026-12-15T09:30:00.000Z',
+        note: 'Pindah ke Citra',
+      },
+      testDb,
+    );
+
+    expect((await testDb.debts.get(debtA.id))?.paidAmount).toBe(0);
+    expect((await testDb.debts.get(debtB.id))?.paidAmount).toBe(150_000);
+    expect((await testDb.transactions.get(tx.id))?.amount).toBe(150_000);
+
+    // 3. Delete linked tx: reverts debtB.paidAmount back to 0 and soft-deletes payment
+    await deleteTransaction(tx.id, testDb);
+    expect((await testDb.debts.get(debtB.id))?.paidAmount).toBe(0);
+    const activePayments = await testDb.debtPayments.filter((p) => !p.deletedAt).toArray();
+    expect(activePayments).toHaveLength(0);
+
+    await testDb.delete();
+  });
+
+  it('converts an existing transaction into a new debt in-place without duplicating transaction', async () => {
+    const testDb = new VeridgerDatabase(`veridger_debt_test_${Date.now()}_4`);
+    await ensureSeeded(testDb);
+
+    const wallet = await saveWallet(
+      { name: 'Tunai', type: 'cash', initialBalance: 500_000 },
+      testDb,
+    );
+    const tx = await saveTransaction(
+      {
+        type: 'expense',
+        amount: 120_000,
+        walletId: wallet.id,
+        categoryId: 'cat-exp-other',
+        note: 'Talangin makan tim',
+        occurredAt: '2026-12-15T12:00:00.000Z',
+      },
+      testDb,
+    );
+
+    const createdDebt = await convertTransactionToNewDebt(
+      {
+        transactionId: tx.id,
+        type: 'receivable',
+        personName: 'Doni',
+        totalAmount: 120_000,
+        dueDate: '2026-12-25',
+        note: 'Talangin makan tim',
+        walletId: wallet.id,
+        occurredAt: '2026-12-15T12:00:00.000Z',
+      },
+      testDb,
+    );
+
+    expect(createdDebt).not.toBeNull();
+    expect(createdDebt?.type).toBe('receivable');
+    expect(createdDebt?.personName).toBe('Doni');
+    expect(await testDb.transactions.count()).toBe(1);
+    const updatedTx = await testDb.transactions.get(tx.id);
+    expect(updatedTx?.source).toBe('debt');
+    expect(updatedTx?.type).toBe('expense');
+    expect(updatedTx?.note).toBe('Piutang ke Doni (Talangin makan tim)');
 
     await testDb.delete();
   });
