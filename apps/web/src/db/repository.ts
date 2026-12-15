@@ -229,10 +229,60 @@ export async function saveTransaction(
 
   const label = `${entity.note || (entity.type === 'income' ? 'Pemasukan' : entity.type === 'transfer' ? 'Transfer' : 'Pengeluaran')} · ${formatIdr(entity.amount)}`;
 
-  await database.transaction('rw', [database.transactions, database.syncQueue], async () => {
-    await database.transactions.put(entity);
-    await enqueueInTx(database, 'transactions', entity.id, 'upsert', entity, label, now);
-  });
+  await database.transaction(
+    'rw',
+    [database.transactions, database.debtPayments, database.debts, database.syncQueue],
+    async () => {
+      await database.transactions.put(entity);
+      await enqueueInTx(database, 'transactions', entity.id, 'upsert', entity, label, now);
+
+      // If an existing transaction linked to a debt payment is converted back to a non-debt tx,
+      // unlink the payment and revert the debt's paidAmount atomically.
+      if (existing && entity.source !== 'debt') {
+        const linkedPayment = await database.debtPayments
+          .filter((p) => !p.deletedAt && p.transactionId === existing.id)
+          .first();
+        if (linkedPayment) {
+          const tombstonePayment: DebtPayment = {
+            ...linkedPayment,
+            updatedAt: now,
+            deletedAt: now,
+          };
+          await database.debtPayments.put(tombstonePayment);
+          await enqueueInTx(
+            database,
+            'debtPayments',
+            tombstonePayment.id,
+            'delete',
+            tombstonePayment,
+            `Lepas cicilan dari transaksi`,
+            now,
+          );
+
+          const parentDebt = await database.debts.get(linkedPayment.debtId);
+          if (parentDebt && !parentDebt.deletedAt) {
+            const nextPaid = Math.max(0, parentDebt.paidAmount - linkedPayment.amount);
+            const revertedDebt: Debt = {
+              ...parentDebt,
+              paidAmount: nextPaid,
+              status: nextPaid >= parentDebt.totalAmount ? 'settled' : 'open',
+              updatedAt: now,
+            };
+            await database.debts.put(revertedDebt);
+            await enqueueInTx(
+              database,
+              'debts',
+              revertedDebt.id,
+              'upsert',
+              revertedDebt,
+              `Perbarui utang/piutang: ${revertedDebt.personName}`,
+              now,
+            );
+          }
+        }
+      }
+    },
+  );
 
   emitMutation();
   return entity;
@@ -277,18 +327,64 @@ export async function deleteTransaction(id: string, database: VeridgerDatabase =
   const now = new Date().toISOString();
   const tombstone: Transaction = { ...existing, updatedAt: now, deletedAt: now };
 
-  await database.transaction('rw', [database.transactions, database.syncQueue], async () => {
-    await database.transactions.put(tombstone);
-    await enqueueInTx(
-      database,
-      'transactions',
-      tombstone.id,
-      'delete',
-      tombstone,
-      `Hapus: ${existing.note || formatIdr(existing.amount)}`,
-      now,
-    );
-  });
+  await database.transaction(
+    'rw',
+    [database.transactions, database.debtPayments, database.debts, database.syncQueue],
+    async () => {
+      await database.transactions.put(tombstone);
+      await enqueueInTx(
+        database,
+        'transactions',
+        tombstone.id,
+        'delete',
+        tombstone,
+        `Hapus: ${existing.note || formatIdr(existing.amount)}`,
+        now,
+      );
+
+      const linkedPayment = await database.debtPayments
+        .filter((p) => !p.deletedAt && p.transactionId === existing.id)
+        .first();
+      if (linkedPayment) {
+        const tombstonePayment: DebtPayment = {
+          ...linkedPayment,
+          updatedAt: now,
+          deletedAt: now,
+        };
+        await database.debtPayments.put(tombstonePayment);
+        await enqueueInTx(
+          database,
+          'debtPayments',
+          tombstonePayment.id,
+          'delete',
+          tombstonePayment,
+          `Hapus cicilan terkait transaksi`,
+          now,
+        );
+
+        const parentDebt = await database.debts.get(linkedPayment.debtId);
+        if (parentDebt && !parentDebt.deletedAt) {
+          const nextPaid = Math.max(0, parentDebt.paidAmount - linkedPayment.amount);
+          const revertedDebt: Debt = {
+            ...parentDebt,
+            paidAmount: nextPaid,
+            status: nextPaid >= parentDebt.totalAmount ? 'settled' : 'open',
+            updatedAt: now,
+          };
+          await database.debts.put(revertedDebt);
+          await enqueueInTx(
+            database,
+            'debts',
+            revertedDebt.id,
+            'upsert',
+            revertedDebt,
+            `Perbarui utang/piutang: ${revertedDebt.personName}`,
+            now,
+          );
+        }
+      }
+    },
+  );
 
   emitMutation();
 }
@@ -754,13 +850,20 @@ export async function saveDebt(
 }
 
 export async function recordDebtPayment(
-  input: { debtId: string; amount: number; walletId?: string | null; note?: string },
+  input: {
+    debtId: string;
+    amount: number;
+    walletId?: string | null;
+    note?: string;
+    paidAt?: string;
+  },
   database: VeridgerDatabase = db,
 ): Promise<void> {
   const debt = await database.debts.get(input.debtId);
   if (!debt || debt.deletedAt) return;
 
   const now = new Date().toISOString();
+  const effectivePaidAt = input.paidAt ?? now;
   const payAmount = Math.max(1, Math.round(input.amount));
   const nextPaid = Math.min(debt.totalAmount, debt.paidAmount + payAmount);
   const updatedDebt: Debt = {
@@ -775,7 +878,7 @@ export async function recordDebtPayment(
     id: createUuid(),
     debtId: debt.id,
     amount: payAmount,
-    paidAt: now,
+    paidAt: effectivePaidAt,
     walletId: input.walletId ?? null,
     transactionId: txId,
     note: (input.note ?? '').trim(),
@@ -820,7 +923,7 @@ export async function recordDebtPayment(
           adminFee: 0,
           categoryId: debt.type === 'payable' ? 'cat-exp-other' : 'cat-inc-other',
           note: `${debt.type === 'payable' ? 'Bayar utang ke' : 'Terima piutang dari'} ${debt.personName}${payment.note ? ` (${payment.note})` : ''}`,
-          occurredAt: now,
+          occurredAt: effectivePaidAt,
           source: 'debt',
           createdAt: now,
           updatedAt: now,
@@ -832,6 +935,242 @@ export async function recordDebtPayment(
     },
   );
   emitMutation();
+}
+
+export async function linkOrUpdateDebtPaymentForTransaction(
+  input: {
+    transactionId: string;
+    debtId: string;
+    amount: number;
+    walletId: string;
+    occurredAt: string;
+    note?: string;
+  },
+  database: VeridgerDatabase = db,
+): Promise<void> {
+  const existingTx = await database.transactions.get(input.transactionId);
+  const targetDebt = await database.debts.get(input.debtId);
+  if (!existingTx || existingTx.deletedAt || !targetDebt || targetDebt.deletedAt) return;
+
+  const now = new Date().toISOString();
+  const payAmount = Math.max(1, Math.round(input.amount));
+  const cleanNote = (input.note ?? '').trim();
+
+  await database.transaction(
+    'rw',
+    [database.debts, database.debtPayments, database.transactions, database.syncQueue],
+    async () => {
+      const existingPayment = await database.debtPayments
+        .filter((p) => !p.deletedAt && p.transactionId === existingTx.id)
+        .first();
+
+      let currentTargetDebt = targetDebt;
+
+      if (existingPayment) {
+        if (existingPayment.debtId === targetDebt.id) {
+          const nextPaid = Math.min(
+            targetDebt.totalAmount,
+            Math.max(0, targetDebt.paidAmount - existingPayment.amount + payAmount),
+          );
+          currentTargetDebt = {
+            ...targetDebt,
+            paidAmount: nextPaid,
+            status: nextPaid >= targetDebt.totalAmount ? 'settled' : 'open',
+            updatedAt: now,
+          };
+        } else {
+          // Revert previous debt
+          const prevDebt = await database.debts.get(existingPayment.debtId);
+          if (prevDebt && !prevDebt.deletedAt) {
+            const revertedPaid = Math.max(0, prevDebt.paidAmount - existingPayment.amount);
+            const revertedDebt: Debt = {
+              ...prevDebt,
+              paidAmount: revertedPaid,
+              status: revertedPaid >= prevDebt.totalAmount ? 'settled' : 'open',
+              updatedAt: now,
+            };
+            await database.debts.put(revertedDebt);
+            await enqueueInTx(
+              database,
+              'debts',
+              revertedDebt.id,
+              'upsert',
+              revertedDebt,
+              `Perbarui utang/piutang: ${revertedDebt.personName}`,
+              now,
+            );
+          }
+
+          const nextPaid = Math.min(targetDebt.totalAmount, targetDebt.paidAmount + payAmount);
+          currentTargetDebt = {
+            ...targetDebt,
+            paidAmount: nextPaid,
+            status: nextPaid >= targetDebt.totalAmount ? 'settled' : 'open',
+            updatedAt: now,
+          };
+        }
+      } else {
+        const nextPaid = Math.min(targetDebt.totalAmount, targetDebt.paidAmount + payAmount);
+        currentTargetDebt = {
+          ...targetDebt,
+          paidAmount: nextPaid,
+          status: nextPaid >= targetDebt.totalAmount ? 'settled' : 'open',
+          updatedAt: now,
+        };
+      }
+
+      const payment: DebtPayment = {
+        id: existingPayment?.id ?? createUuid(),
+        debtId: currentTargetDebt.id,
+        amount: payAmount,
+        paidAt: input.occurredAt,
+        walletId: input.walletId,
+        transactionId: existingTx.id,
+        note: cleanNote,
+        createdAt: existingPayment?.createdAt ?? now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+
+      const txNote = `${currentTargetDebt.type === 'payable' ? 'Bayar utang ke' : 'Terima piutang dari'} ${currentTargetDebt.personName}${cleanNote ? ` (${cleanNote})` : ''}`.slice(0, 240);
+      const updatedTx: Transaction = {
+        ...existingTx,
+        type: currentTargetDebt.type === 'payable' ? 'expense' : 'income',
+        amount: payAmount,
+        walletId: input.walletId,
+        toWalletId: null,
+        adminFee: 0,
+        categoryId: currentTargetDebt.type === 'payable' ? 'cat-exp-other' : 'cat-inc-other',
+        note: txNote,
+        occurredAt: input.occurredAt,
+        source: 'debt',
+        updatedAt: now,
+        deletedAt: null,
+      };
+
+      await database.debts.put(currentTargetDebt);
+      await enqueueInTx(
+        database,
+        'debts',
+        currentTargetDebt.id,
+        'upsert',
+        currentTargetDebt,
+        `Cicilan ${currentTargetDebt.personName} · ${formatIdr(payAmount)}`,
+        now,
+      );
+
+      await database.debtPayments.put(payment);
+      await enqueueInTx(
+        database,
+        'debtPayments',
+        payment.id,
+        'upsert',
+        payment,
+        `Bayar ${currentTargetDebt.type === 'payable' ? 'utang' : 'piutang'} ${currentTargetDebt.personName}`,
+        now,
+      );
+
+      await database.transactions.put(updatedTx);
+      await enqueueInTx(database, 'transactions', updatedTx.id, 'upsert', updatedTx, updatedTx.note, now);
+    },
+  );
+  emitMutation();
+}
+
+export async function convertTransactionToNewDebt(
+  input: {
+    transactionId: string;
+    type: Debt['type'];
+    personName: string;
+    totalAmount: number;
+    dueDate?: string | null;
+    note?: string;
+    walletId: string;
+    occurredAt: string;
+  },
+  database: VeridgerDatabase = db,
+): Promise<Debt | null> {
+  const existingTx = await database.transactions.get(input.transactionId);
+  if (!existingTx || existingTx.deletedAt) return null;
+
+  const now = new Date().toISOString();
+  const totalAmount = Math.max(1, Math.round(input.totalAmount));
+  const cleanNote = (input.note ?? '').trim();
+
+  const debt: Debt = {
+    id: createUuid(),
+    type: input.type,
+    personName: input.personName.trim(),
+    totalAmount,
+    paidAmount: 0,
+    dueDate: input.dueDate ?? null,
+    note: cleanNote,
+    status: 'open',
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+
+  await database.transaction(
+    'rw',
+    [database.debts, database.debtPayments, database.transactions, database.syncQueue],
+    async () => {
+      // If this transaction was previously linked to a debt payment, unlink & revert that debt first.
+      const prevPayment = await database.debtPayments
+        .filter((p) => !p.deletedAt && p.transactionId === existingTx.id)
+        .first();
+      if (prevPayment) {
+        const tombstonePayment: DebtPayment = { ...prevPayment, updatedAt: now, deletedAt: now };
+        await database.debtPayments.put(tombstonePayment);
+        await enqueueInTx(database, 'debtPayments', tombstonePayment.id, 'delete', tombstonePayment, 'Lepas cicilan lama', now);
+
+        const prevDebt = await database.debts.get(prevPayment.debtId);
+        if (prevDebt && !prevDebt.deletedAt) {
+          const revertedPaid = Math.max(0, prevDebt.paidAmount - prevPayment.amount);
+          const revertedDebt: Debt = {
+            ...prevDebt,
+            paidAmount: revertedPaid,
+            status: revertedPaid >= prevDebt.totalAmount ? 'settled' : 'open',
+            updatedAt: now,
+          };
+          await database.debts.put(revertedDebt);
+          await enqueueInTx(database, 'debts', revertedDebt.id, 'upsert', revertedDebt, `Perbarui utang/piutang: ${revertedDebt.personName}`, now);
+        }
+      }
+
+      await database.debts.put(debt);
+      await enqueueInTx(
+        database,
+        'debts',
+        debt.id,
+        'upsert',
+        debt,
+        `${debt.type === 'payable' ? 'Utang' : 'Piutang'}: ${debt.personName}`,
+        now,
+      );
+
+      const prefix = debt.type === 'payable' ? `Utang dari ${debt.personName}` : `Piutang ke ${debt.personName}`;
+      const txNote = (cleanNote ? `${prefix} (${cleanNote})` : prefix).slice(0, 240);
+      const updatedTx: Transaction = {
+        ...existingTx,
+        type: debt.type === 'payable' ? 'income' : 'expense',
+        amount: totalAmount,
+        walletId: input.walletId,
+        toWalletId: null,
+        adminFee: 0,
+        categoryId: debt.type === 'payable' ? 'cat-inc-other' : 'cat-exp-other',
+        note: txNote,
+        occurredAt: input.occurredAt,
+        source: 'debt',
+        updatedAt: now,
+        deletedAt: null,
+      };
+      await database.transactions.put(updatedTx);
+      await enqueueInTx(database, 'transactions', updatedTx.id, 'upsert', updatedTx, updatedTx.note, now);
+    },
+  );
+  emitMutation();
+  return debt;
 }
 
 export async function deleteDebt(id: string, database: VeridgerDatabase = db): Promise<void> {
