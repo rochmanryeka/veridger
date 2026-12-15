@@ -227,13 +227,12 @@ export function ReportsScreen() {
                 <div className="flex items-center justify-between gap-2 text-[12.5px]">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
                       style={{
                         backgroundColor: idx === 0 ? 'var(--v-accent-soft)' : 'var(--v-surface-2)',
-                        color: idx === 0 ? 'var(--v-accent)' : 'var(--v-ink-secondary)',
                       }}
                     >
-                      <DomainIcon name={row.category?.icon ?? 'tag'} size={14} />
+                      <DomainIcon name={row.category?.icon ?? 'tag'} size={22} />
                     </span>
                     <span className="truncate font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
                       {row.category?.name ?? 'Lainnya'}

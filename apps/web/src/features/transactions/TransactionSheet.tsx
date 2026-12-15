@@ -439,7 +439,7 @@ export function TransactionSheet() {
                       color: selected ? 'var(--v-accent)' : 'var(--v-ink-primary)',
                     }}
                   >
-                    <DomainIcon name={cat.icon} size={14} />
+                    <DomainIcon name={cat.icon} size={20} />
                     <span className="truncate">{cat.name}</span>
                   </button>
                 );

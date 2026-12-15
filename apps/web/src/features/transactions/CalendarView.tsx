@@ -328,9 +328,11 @@ export function CalendarView({
                         }}
                       >
                         {tx.type === 'transfer' ? (
-                          <ArrowLeftRight size={14} />
+                          <DomainIcon name="transfer" size={24} />
+                        ) : tx.source === 'debt' ? (
+                          <DomainIcon name="hand-coins" size={24} />
                         ) : (
-                          <DomainIcon name={cat?.icon ?? 'tag'} size={14} />
+                          <DomainIcon name={cat?.icon ?? 'tag'} size={24} />
                         )}
                       </div>
                       <div className="min-w-0">

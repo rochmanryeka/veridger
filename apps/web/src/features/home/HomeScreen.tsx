@@ -278,10 +278,10 @@ export function HomeScreen() {
               >
                 <div className="flex items-center gap-2.5">
                   <div
-                    className="flex h-8 w-8 items-center justify-center rounded-xl"
-                    style={{ backgroundColor: 'var(--v-accent-soft)', color: 'var(--v-accent)' }}
+                    className="flex h-9 w-9 items-center justify-center rounded-xl"
+                    style={{ backgroundColor: 'var(--v-accent-soft)' }}
                   >
-                    <DomainIcon name={wallet.icon || walletTypeIconName(wallet.type)} size={15} />
+                    <DomainIcon name={wallet.icon || walletTypeIconName(wallet.type)} size={23} />
                   </div>
                   <span className="truncate text-[13px] font-semibold" style={{ color: 'var(--v-ink-primary)' }}>
                     {wallet.name}
@@ -460,9 +460,11 @@ export function HomeScreen() {
                       }}
                     >
                       {tx.type === 'transfer' ? (
-                        <ArrowLeftRight size={16} strokeWidth={1.85} />
+                        <DomainIcon name="transfer" size={26} />
+                      ) : tx.source === 'debt' ? (
+                        <DomainIcon name="hand-coins" size={26} />
                       ) : (
-                        <DomainIcon name={cat?.icon ?? 'tag'} size={16} />
+                        <DomainIcon name={cat?.icon ?? 'tag'} size={26} />
                       )}
                     </div>
 
